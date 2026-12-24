@@ -743,22 +743,17 @@ function renderApp(): void {
             <span class="brand-name">${t.appTitle}</span>
           </div>
           <div class="window-actions">
-            <button id="btn-header-update" class="icon-btn ${updateCheckResult?.has_update ? 'active' : ''}" title="${
-    updateCheckResult?.has_update
-      ? `Update available: v${updateCheckResult.latest_version} (click to install)`
-      : `Check for updates (v${appVersion})`
-  }">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              ${updateCheckResult?.has_update ? '<span class="update-dot"></span>' : ''}
-            </button>
             <button id="btn-pin" class="icon-btn ${state.alwaysOnTop ? 'active' : ''}" title="${t.alwaysOnTop}">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
             </button>
             <button id="btn-mini" class="icon-btn" title="${t.miniMode} (Ctrl+Alt+M)">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M12 4v6m-3-3 3 3 3-3"/></svg>
             </button>
-            <button id="btn-toggle-sidebar" class="icon-btn ${state.windowMode === 'expanded' ? 'active' : ''}" title="${t.settings}">
+            <button id="btn-toggle-sidebar" class="icon-btn ${state.windowMode === 'expanded' ? 'active' : ''}" title="${
+    state.windowMode === 'expanded' ? 'Collapse settings panel' : t.settings
+  }">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              ${updateCheckResult?.has_update ? '<span class="update-dot"></span>' : ''}
             </button>
             <button id="btn-tray" class="icon-btn" title="Minimize to tray">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -872,6 +867,9 @@ function renderApp(): void {
           <button class="sidebar-tab-btn ${state.sidebarTab === 'settings' ? 'active' : ''}" data-tab="settings">${t.settings}</button>
           <button class="sidebar-tab-btn ${state.sidebarTab === 'presets' ? 'active' : ''}" data-tab="presets">${t.presets}</button>
           <button class="sidebar-tab-btn ${state.sidebarTab === 'trainer' ? 'active' : ''}" data-tab="trainer">${t.trainer}</button>
+          <button id="btn-collapse-sidebar" class="icon-btn" title="Fold settings panel" aria-label="Fold settings panel" style="flex-shrink:0;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
+          </button>
         </div>
         <div class="sidebar-scroll">
           ${renderSidebarContent()}
@@ -922,17 +920,6 @@ function bindEvents(): void {
     void startNativeDrag();
   });
 
-  document.getElementById('btn-header-update')?.addEventListener('click', () => {
-    if (updateCheckResult?.has_update && updateCheckResult.download_url) {
-      void handleInstallUpdate();
-    } else {
-      if (state.windowMode !== 'expanded') {
-        setWindowMode('expanded');
-      }
-      state.sidebarTab = 'settings';
-      void handleCheckUpdate(false);
-    }
-  });
   document.getElementById('btn-check-update')?.addEventListener('click', () => {
     void handleCheckUpdate(false);
   });
@@ -945,6 +932,9 @@ function bindEvents(): void {
   document.getElementById('mini-expand-btn')?.addEventListener('click', () => setWindowMode('normal'));
   document.getElementById('btn-toggle-sidebar')?.addEventListener('click', () => {
     setWindowMode(state.windowMode === 'expanded' ? 'normal' : 'expanded');
+  });
+  document.getElementById('btn-collapse-sidebar')?.addEventListener('click', () => {
+    setWindowMode('normal');
   });
   document.getElementById('btn-tray')?.addEventListener('click', () => void minimizeToTray());
   document.getElementById('btn-close')?.addEventListener('click', () => void closeNativeWindow());
