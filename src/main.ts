@@ -733,13 +733,12 @@ function renderApp(): void {
       <section class="metronome-column" aria-label="Metronome">
         <header class="hardware-header" id="drag-header" data-tauri-drag-region>
           <div class="brand-group">
-            <svg class="brand-wave" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <line x1="2" y1="10" x2="2" y2="10"/>
-              <line x1="6" y1="6" x2="6" y2="14"/>
-              <line x1="10" y1="3" x2="10" y2="17"/>
-              <line x1="14" y1="6" x2="14" y2="14"/>
-              <line x1="18" y1="8" x2="18" y2="12"/>
-              <line x1="22" y1="10" x2="22" y2="10"/>
+            <svg class="brand-wave" viewBox="0 0 24 20" fill="none" aria-hidden="true">
+              <rect x="1" y="1" width="22" height="18" rx="4.5" fill="var(--recess-bg)" stroke="var(--chassis-border)" stroke-width="1"/>
+              <rect x="3.5" y="4" width="3.2" height="12" rx="1" fill="var(--accent-bright)"/>
+              <rect x="8.1" y="12" width="3.2" height="4" rx="1" fill="var(--dot-lit)" opacity="0.85"/>
+              <rect x="12.7" y="8" width="3.2" height="8" rx="1" fill="var(--accent)" opacity="0.9"/>
+              <rect x="17.3" y="12" width="3.2" height="4" rx="1" fill="var(--dot-lit)" opacity="0.85"/>
             </svg>
             <span class="brand-name">${t.appTitle}</span>
           </div>
