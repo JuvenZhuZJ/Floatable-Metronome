@@ -189,7 +189,7 @@ fn install_update(app: AppHandle, download_url: String, asset_name: String) -> R
             let script_path = temp_dir.join("apply-update.cmd");
             let script = format!(
                 "@echo off\r\n\
-                 ping 127.0.0.1 -n 2 > nul\r\n\
+                 ping 127.0.0.1 -n 3 > nul\r\n\
                  copy /Y \"{src}\" \"{dst}\" > nul\r\n\
                  start \"\" \"{dst}\"\r\n\
                  del /F /Q \"{src}\" > nul 2>&1\r\n\
@@ -272,6 +272,11 @@ fn set_window_mode(window: WebviewWindow, mode: String) -> Result<(), String> {
 #[tauri::command]
 fn hide_to_tray(window: WebviewWindow) -> Result<(), String> {
     window.hide().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -421,7 +426,21 @@ fn setup_global_hotkeys(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { .. } = event {
+                    window.app_handle().exit(0);
+                }
+            }
+        })
         .setup(|app| {
             if let Some(overlay) = app.get_webview_window("flash-overlay") {
                 let _ = overlay.set_ignore_cursor_events(true);
@@ -439,6 +458,7 @@ pub fn run() {
             set_window_opacity,
             set_window_mode,
             hide_to_tray,
+            quit_app,
             trigger_monitor_flash
         ])
         .run(tauri::generate_context!())

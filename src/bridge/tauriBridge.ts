@@ -141,8 +141,8 @@ export async function minimizeToTray(): Promise<void> {
 export async function closeNativeWindow(): Promise<void> {
   if (!isTauriRuntime()) return;
   try {
-    const { getCurrentWindow } = await import('@tauri-apps/api/window');
-    await getCurrentWindow().close();
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('quit_app');
   } catch {
     // ignore
   }
