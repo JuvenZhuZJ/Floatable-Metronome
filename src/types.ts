@@ -41,6 +41,7 @@ export type SoundId =
   | 'escobilla'
   | 'jr_cowbell'
   | 'jr_tick'
+  | 'jazz_walking_bass'
   | 'custom';
 
 export interface SoundOption {
@@ -70,6 +71,7 @@ export const SOUND_OPTIONS: SoundOption[] = [
   { id: 'escobilla', label: 'Escobilla' },
   { id: 'jr_cowbell', label: 'JR cowbell' },
   { id: 'jr_tick', label: 'JR tick' },
+  { id: 'jazz_walking_bass', label: 'Jazz walking bass' },
 ];
 
 export const LANGUAGE_OPTIONS: { code: LanguageCode; label: string }[] = [

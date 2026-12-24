@@ -7,6 +7,7 @@ import type { AccentLevel, SoundId } from '../types';
 export class SoundSynthesizer {
   private noiseBuffer: AudioBuffer | null = null;
   private customBuffers: Map<number, AudioBuffer> = new Map();
+  private walkingBassStep = 0;
 
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
     if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
@@ -145,6 +146,9 @@ export class SoundSynthesizer {
         break;
       case 'jr_tick':
         this.synthJrTick(ctx, time, gainScale, 2200 * pitch);
+        break;
+      case 'jazz_walking_bass':
+        this.synthJazzWalkingBass(ctx, time, gainScale, accent, isSubdivision);
         break;
     }
   }
@@ -627,5 +631,120 @@ export class SoundSynthesizer {
     gain.connect(ctx.destination);
     osc.start(time);
     osc.stop(time + 0.022);
+  }
+
+  /**
+   * Finger-plucked (pizzicato) upright double bass playing a classic 4-bar jazz walking line.
+   * Uses a warm fundamental + resonant woody harmonics, fingerboard pluck transient,
+   * subtle pitch settle, and muted ghost-note rakes on subdivisions.
+   */
+  private synthJazzWalkingBass(
+    ctx: AudioContext,
+    time: number,
+    vol: number,
+    accent: AccentLevel,
+    isSubdivision: boolean
+  ): void {
+    // Classic 16-beat jazz ii-V-I / I-vi-ii-V walking bass line in C (Hz)
+    const walkingLineHz = [
+      65.41,  // C2
+      82.41,  // E2
+      98.00,  // G2
+      103.83, // G#2 (chromatic approach)
+      110.00, // A2
+      98.00,  // G2
+      87.31,  // F2
+      82.41,  // E2
+      73.42,  // D2
+      87.31,  // F2
+      110.00, // A2
+      103.83, // Ab2 (chromatic approach)
+      98.00,  // G2
+      82.41,  // E2
+      73.42,  // D2
+      61.74,  // B1 (leading tone back to C2)
+    ];
+
+    const stepIdx = this.walkingBassStep % walkingLineHz.length;
+    if (!isSubdivision) {
+      this.walkingBassStep = (this.walkingBassStep + 1) % walkingLineHz.length;
+    }
+
+    const baseFreq = walkingLineHz[stepIdx];
+    const dur = isSubdivision ? 0.085 : accent === 3 ? 0.34 : accent === 2 ? 0.29 : 0.25;
+    const gainBoost = isSubdivision ? vol * 0.65 : accent === 3 ? vol * 1.25 : accent === 2 ? vol * 1.05 : vol * 0.9;
+
+    // 1. Warm acoustic fundamental (triangle) + woody sawtooth overtones
+    const fund = ctx.createOscillator();
+    const overtone = ctx.createOscillator();
+    fund.type = 'triangle';
+    overtone.type = 'sawtooth';
+
+    // Natural upright string pluck pitch settle (+1.6% -> exact pitch over 18ms)
+    fund.frequency.setValueAtTime(baseFreq * 1.016, time);
+    fund.frequency.exponentialRampToValueAtTime(baseFreq, time + 0.018);
+
+    overtone.frequency.setValueAtTime(baseFreq * 1.016, time);
+    overtone.frequency.exponentialRampToValueAtTime(baseFreq, time + 0.018);
+
+    // Mix fundamental louder than sawtooth harmonics
+    const fundGain = ctx.createGain();
+    const overtoneGain = ctx.createGain();
+    fundGain.gain.setValueAtTime(0.85, time);
+    overtoneGain.gain.setValueAtTime(isSubdivision ? 0.14 : 0.26, time);
+
+    // Woody double-bass low-pass filter envelope (bright finger pluck -> warm wood body)
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.setValueAtTime(1.4, time);
+    lp.frequency.setValueAtTime(isSubdivision ? 420 : accent === 3 ? 880 : 680, time);
+    lp.frequency.exponentialRampToValueAtTime(isSubdivision ? 160 : 210, time + Math.min(0.14, dur * 0.6));
+
+    // Acoustic upright body resonance bump around 135 Hz
+    const bodyPeak = ctx.createBiquadFilter();
+    bodyPeak.type = 'peaking';
+    bodyPeak.frequency.setValueAtTime(135, time);
+    bodyPeak.Q.setValueAtTime(1.2, time);
+    bodyPeak.gain.setValueAtTime(4.5, time);
+
+    // Smooth pizzicato amplitude envelope
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.001, time);
+    env.gain.linearRampToValueAtTime(Math.min(1.3, gainBoost), time + 0.005);
+    env.gain.exponentialRampToValueAtTime(Math.max(0.001, gainBoost * 0.42), time + dur * 0.45);
+    env.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+    fund.connect(fundGain);
+    overtone.connect(overtoneGain);
+    fundGain.connect(lp);
+    overtoneGain.connect(lp);
+    lp.connect(bodyPeak);
+    bodyPeak.connect(env);
+    env.connect(ctx.destination);
+
+    fund.start(time);
+    overtone.start(time);
+    fund.stop(time + dur + 0.02);
+    overtone.stop(time + dur + 0.02);
+
+    // 2. Finger-on-string / ebony fingerboard attack transient
+    const pluckNoise = ctx.createBufferSource();
+    pluckNoise.buffer = this.getNoiseBuffer(ctx);
+    const pluckFilter = ctx.createBiquadFilter();
+    pluckFilter.type = 'bandpass';
+    pluckFilter.frequency.setValueAtTime(isSubdivision ? 850 : 1150, time);
+    pluckFilter.Q.setValueAtTime(1.8, time);
+
+    const pluckGain = ctx.createGain();
+    pluckGain.gain.setValueAtTime(0.001, time);
+    pluckGain.gain.linearRampToValueAtTime(vol * (isSubdivision ? 0.22 : 0.16), time + 0.002);
+    pluckGain.gain.exponentialRampToValueAtTime(0.001, time + 0.018);
+
+    pluckNoise.connect(pluckFilter);
+    pluckFilter.connect(pluckGain);
+    pluckGain.connect(ctx.destination);
+
+    pluckNoise.start(time);
+    pluckNoise.stop(time + 0.025);
   }
 }

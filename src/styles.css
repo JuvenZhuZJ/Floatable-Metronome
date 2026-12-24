@@ -4,29 +4,39 @@
   --accent-glow: rgba(0, 196, 180, 0.55);
   --accent-soft: rgba(0, 184, 169, 0.16);
 
-  /* Light theme (Soundbrenner tactile off-white) */
+  /* Light theme (consistent bright tactile off-white) */
   --bg-window: #e9ecee;
   --chassis-bg: #f4f5f6;
   --chassis-surface: #ffffff;
   --chassis-border: #d5d9de;
   --chassis-shadow: 0 10px 28px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --module-shadow: 0 3px 10px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --recess-bg: #17191c;
-  --recess-border: #2b2f35;
+  --recess-bg: #dde2e7;
+  --recess-border: #c5ccd4;
   --text-primary: #181a1e;
   --text-secondary: #5c636e;
   --text-muted: #8a929e;
-  --oled-bg: linear-gradient(180deg, #1a1d21 0%, #111316 100%);
-  --oled-text: #f5f7f9;
-  --oled-muted: #8b949e;
+  --oled-bg: linear-gradient(180deg, #ffffff 0%, #eef2f5 100%);
+  --oled-text: #15181c;
+  --oled-muted: #656e79;
+  --oled-border: rgba(0, 0, 0, 0.08);
+  --oled-step-hover: rgba(0, 0, 0, 0.06);
+  --tap-ring-bg: #d4dae2;
+  --tap-ring-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.16), 0 1px 2px rgba(255, 255, 255, 0.85);
+  --accent-bar-bg: #dfe4ea;
+  --accent-pad-bg: #f5f7f9;
+  --accent-pad-border: #cbd2da;
   --btn-bg: linear-gradient(180deg, #ffffff 0%, #e7eaee 100%);
   --btn-hover: linear-gradient(180deg, #ffffff 0%, #eef0f3 100%);
   --btn-active: linear-gradient(180deg, #e1e5ea 0%, #f1f3f5 100%);
   --panel-bg: #f6f7f8;
   --card-bg: #ffffff;
   --card-border: #e2e6ea;
-  --dot-off: #3a3f46;
-  --dot-lit: #d8dfe6;
+  --dot-off: #cfd6df;
+  --dot-lit: #36404a;
+  --mini-cell-bg: #cfd6df;
+  --mini-cell-2: #8c97a4;
+  --mini-cell-3: #3e4752;
   --wheel-ring: radial-gradient(circle at 35% 30%, #ffffff 0%, #e8ebef 65%, #d5dae0 100%);
   --wheel-tick: rgba(30, 35, 42, 0.32);
   --wheel-tick-major: rgba(20, 24, 30, 0.72);
@@ -48,6 +58,13 @@
   --oled-bg: linear-gradient(180deg, #13161a 0%, #0b0d10 100%);
   --oled-text: #f7f9fb;
   --oled-muted: #7f8996;
+  --oled-border: rgba(255, 255, 255, 0.06);
+  --oled-step-hover: rgba(255, 255, 255, 0.08);
+  --tap-ring-bg: #101215;
+  --tap-ring-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8), 0 1px 2px rgba(255, 255, 255, 0.25);
+  --accent-bar-bg: #0f1114;
+  --accent-pad-bg: #16191d;
+  --accent-pad-border: #262b31;
   --btn-bg: linear-gradient(180deg, #323840 0%, #262b31 100%);
   --btn-hover: linear-gradient(180deg, #3a4049 0%, #2d333b 100%);
   --btn-active: linear-gradient(180deg, #22262c 0%, #2b3038 100%);
@@ -56,6 +73,9 @@
   --card-border: #30363f;
   --dot-off: #2c3138;
   --dot-lit: #c8d2dc;
+  --mini-cell-bg: #232830;
+  --mini-cell-2: #424a55;
+  --mini-cell-3: #5b6572;
   --wheel-ring: radial-gradient(circle at 35% 30%, #3a4049 0%, #2a2f36 65%, #1e2228 100%);
   --wheel-tick: rgba(230, 238, 245, 0.24);
   --wheel-tick-major: rgba(240, 246, 252, 0.72);
@@ -326,7 +346,7 @@ body,
   padding: 4px 6px;
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--oled-border);
 }
 
 .oled-step-btn {
@@ -346,7 +366,7 @@ body,
 }
 .oled-step-btn:hover {
   color: var(--oled-text);
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--oled-step-hover);
 }
 .oled-step-btn:active {
   background: rgba(0, 184, 169, 0.2);
@@ -484,11 +504,11 @@ body,
   width: 112px;
   height: 112px;
   border-radius: 50%;
-  background: #101215;
+  background: var(--tap-ring-bg);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.8), 0 1px 2px rgba(255, 255, 255, 0.25);
+  box-shadow: var(--tap-ring-shadow);
   z-index: 3;
 }
 
@@ -577,7 +597,7 @@ body,
 
 .accent-bar {
   flex: 1;
-  background: #0f1114;
+  background: var(--accent-bar-bg);
   border-radius: 10px;
   padding: 4px;
   display: flex;
@@ -592,8 +612,8 @@ body,
   min-width: 10px;
   height: 100%;
   border-radius: 6px;
-  border: 1px solid #262b31;
-  background-color: #16191d;
+  border: 1px solid var(--accent-pad-border);
+  background-color: var(--accent-pad-bg);
   position: relative;
   cursor: pointer;
   overflow: hidden;
@@ -1054,26 +1074,27 @@ body,
 
 .mini-led-strip {
   height: 22px;
-  background: #0f1114;
+  background: var(--accent-bar-bg);
   border-radius: 6px;
   padding: 3px;
   display: flex;
   gap: 3px;
   position: relative;
   overflow: hidden;
+  border: 1px solid var(--recess-border);
 }
 
 .mini-led-cell {
   flex: 1;
   border-radius: 3px;
-  background: #232830;
+  background: var(--mini-cell-bg);
   transition: background 70ms, box-shadow 70ms;
 }
 .mini-led-cell.accent-3 {
-  background: #5b6572;
+  background: var(--mini-cell-3);
 }
 .mini-led-cell.accent-2 {
-  background: #424a55;
+  background: var(--mini-cell-2);
 }
 .mini-led-cell.accent-0 {
   opacity: 0.25;
