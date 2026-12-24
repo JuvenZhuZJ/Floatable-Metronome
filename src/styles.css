@@ -182,7 +182,18 @@ body,
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  position: relative;
   transition: background 120ms, color 120ms, border-color 120ms;
+}
+.icon-btn .update-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-bright);
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 .icon-btn:hover {
   background: var(--accent-soft);

@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -6,10 +6,216 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
+const GITHUB_LATEST_RELEASE_API: &str =
+    "https://api.github.com/repos/JuvenZhuZJ/Floatable-Metronome/releases/latest";
+
 #[derive(Clone, Serialize)]
 struct MonitorFlashPayload {
     intensity: f32,
     color: String,
+}
+
+#[derive(Clone, Serialize)]
+struct UpdateCheckResult {
+    current_version: String,
+    latest_version: String,
+    has_update: bool,
+    download_url: Option<String>,
+    asset_name: Option<String>,
+    release_url: Option<String>,
+    notes: String,
+}
+
+#[derive(Clone, Serialize)]
+struct UpdateStatusPayload {
+    stage: String,
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct GitHubRelease {
+    tag_name: String,
+    html_url: String,
+    body: Option<String>,
+    assets: Vec<GitHubAsset>,
+}
+
+#[derive(Deserialize)]
+struct GitHubAsset {
+    name: String,
+    browser_download_url: String,
+}
+
+fn parse_semver(v: &str) -> (u64, u64, u64) {
+    let trimmed = v.trim().trim_start_matches(['v', 'V']);
+    let core = trimmed.split(['-', '+']).next().unwrap_or(trimmed);
+    let mut parts = core.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[tauri::command]
+fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+fn check_for_update() -> Result<UpdateCheckResult, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("Floatable-Metronome-Updater")
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let resp = client
+        .get(GITHUB_LATEST_RELEASE_API)
+        .send()
+        .map_err(|e| format!("Failed to reach GitHub: {e}"))?;
+
+    if resp.status().as_u16() == 404 {
+        return Ok(UpdateCheckResult {
+            current_version: current_version.clone(),
+            latest_version: current_version,
+            has_update: false,
+            download_url: None,
+            asset_name: None,
+            release_url: Some(
+                "https://github.com/JuvenZhuZJ/Floatable-Metronome/releases".to_string(),
+            ),
+            notes: "No releases published yet.".to_string(),
+        });
+    }
+
+    if !resp.status().is_success() {
+        return Err(format!("GitHub API returned HTTP {}", resp.status()));
+    }
+
+    let release: GitHubRelease = resp
+        .json()
+        .map_err(|e| format!("Failed to parse release info: {e}"))?;
+
+    let latest_clean = release.tag_name.trim().trim_start_matches(['v', 'V']).to_string();
+    let has_update = parse_semver(&latest_clean) > parse_semver(&current_version);
+
+    // Prefer portable .exe for seamless in-place self-swap, fallback to NSIS setup.exe
+    let chosen_asset = release
+        .assets
+        .iter()
+        .find(|a| a.name.eq_ignore_ascii_case("floatable-metronome.exe"))
+        .or_else(|| {
+            release
+                .assets
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
+        })
+        .or_else(|| {
+            release
+                .assets
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
+        });
+
+    Ok(UpdateCheckResult {
+        current_version,
+        latest_version: latest_clean,
+        has_update,
+        download_url: chosen_asset.map(|a| a.browser_download_url.clone()),
+        asset_name: chosen_asset.map(|a| a.name.clone()),
+        release_url: Some(release.html_url),
+        notes: release.body.unwrap_or_default(),
+    })
+}
+
+#[tauri::command]
+fn install_update(app: AppHandle, download_url: String, asset_name: String) -> Result<(), String> {
+    let _ = app.emit(
+        "update-status",
+        UpdateStatusPayload {
+            stage: "downloading".into(),
+            message: format!("Downloading {asset_name}..."),
+        },
+    );
+
+    let client = reqwest::blocking::Client::builder()
+        .user_agent("Floatable-Metronome-Updater")
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let bytes = client
+        .get(&download_url)
+        .send()
+        .map_err(|e| format!("Download failed: {e}"))?
+        .error_for_status()
+        .map_err(|e| format!("Download HTTP error: {e}"))?
+        .bytes()
+        .map_err(|e| format!("Failed reading update bytes: {e}"))?;
+
+    let temp_dir = std::env::temp_dir().join("floatable-metronome-update");
+    std::fs::create_dir_all(&temp_dir).map_err(|e| format!("Failed creating temp dir: {e}"))?;
+    let downloaded_path = temp_dir.join(&asset_name);
+    std::fs::write(&downloaded_path, &bytes)
+        .map_err(|e| format!("Failed saving update file: {e}"))?;
+
+    let _ = app.emit(
+        "update-status",
+        UpdateStatusPayload {
+            stage: "installing".into(),
+            message: "Installing update and restarting...".into(),
+        },
+    );
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use std::process::Command;
+
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let lower_name = asset_name.to_ascii_lowercase();
+
+        if lower_name.ends_with("-setup.exe") {
+            // Silent NSIS installer replaces the app and relaunches
+            Command::new(&downloaded_path)
+                .arg("/S")
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .map_err(|e| format!("Failed to launch installer: {e}"))?;
+        } else {
+            // Portable .exe self-swap via transient batch helper
+            let current_exe =
+                std::env::current_exe().map_err(|e| format!("Cannot locate current exe: {e}"))?;
+            let script_path = temp_dir.join("apply-update.cmd");
+            let script = format!(
+                "@echo off\r\n\
+                 ping 127.0.0.1 -n 2 > nul\r\n\
+                 copy /Y \"{src}\" \"{dst}\" > nul\r\n\
+                 start \"\" \"{dst}\"\r\n\
+                 del /F /Q \"{src}\" > nul 2>&1\r\n\
+                 del /F /Q \"%~f0\" > nul 2>&1\r\n",
+                src = downloaded_path.display(),
+                dst = current_exe.display()
+            );
+            std::fs::write(&script_path, script)
+                .map_err(|e| format!("Failed writing updater script: {e}"))?;
+
+            Command::new("cmd")
+                .args(["/C", &script_path.to_string_lossy()])
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .map_err(|e| format!("Failed to spawn updater script: {e}"))?;
+        }
+
+        app.exit(0);
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = downloaded_path;
+        Err("In-place Windows update installation is only supported on Windows.".to_string())
+    }
 }
 
 #[tauri::command]
@@ -100,12 +306,21 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    let update_item =
+        MenuItem::with_id(app, "tray_update", "Check for Updates", true, None::<&str>)?;
     let show_item = MenuItem::with_id(app, "tray_show", "Show / Hide", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "tray_quit", "Quit", true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
-        &[&play_item, &aot_item, &ghost_item, &show_item, &quit_item],
+        &[
+            &play_item,
+            &aot_item,
+            &ghost_item,
+            &update_item,
+            &show_item,
+            &quit_item,
+        ],
     )?;
 
     let mut builder = TrayIconBuilder::new()
@@ -123,6 +338,13 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     let _ = win.set_ignore_cursor_events(false);
                 }
                 let _ = app.emit("hotkey-toggle-ghost", ());
+            }
+            "tray_update" => {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                }
+                let _ = app.emit("tray-check-update", ());
             }
             "tray_show" => {
                 if let Some(win) = app.get_webview_window("main") {
@@ -209,6 +431,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            get_app_version,
+            check_for_update,
+            install_update,
             set_always_on_top,
             set_click_through,
             set_window_opacity,

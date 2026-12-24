@@ -17,7 +17,10 @@ import {
 import { getTranslations } from './i18n/translations';
 import { MetronomeEngine, type BeatVisualEvent } from './audio/metronomeEngine';
 import {
+  checkForNativeUpdate,
   closeNativeWindow,
+  getNativeAppVersion,
+  installNativeUpdate,
   isTauriRuntime,
   minimizeToTray,
   registerNativeListeners,
@@ -27,6 +30,7 @@ import {
   setNativeWindowMode,
   startNativeDrag,
   triggerNativeMonitorFlash,
+  type UpdateCheckResult,
 } from './bridge/tauriBridge';
 
 const STORAGE_KEY = 'floatable_metronome_state_v1';
@@ -71,6 +75,51 @@ let beatFlashTimeout: number | null = null;
 let screenFlashTimeout: number | null = null;
 let numberFlashTimeout: number | null = null;
 let pendulumRafId: number | null = null;
+
+let appVersion = '0.1.0';
+let updateCheckResult: UpdateCheckResult | null = null;
+let updateBusy = false;
+let updateMessage = '';
+
+async function handleCheckUpdate(silent = false): Promise<void> {
+  if (updateBusy) return;
+  updateBusy = true;
+  if (!silent) {
+    updateMessage = 'Checking for updates...';
+    renderApp();
+  }
+  try {
+    const res = await checkForNativeUpdate();
+    updateCheckResult = res;
+    appVersion = res.current_version;
+    if (res.has_update) {
+      updateMessage = `Update available: v${res.latest_version}`;
+    } else if (!silent) {
+      updateMessage = `Up to date (v${res.current_version})`;
+    }
+  } catch (err) {
+    if (!silent) {
+      updateMessage = err instanceof Error ? err.message : String(err);
+    }
+  } finally {
+    updateBusy = false;
+    renderApp();
+  }
+}
+
+async function handleInstallUpdate(): Promise<void> {
+  if (updateBusy || !updateCheckResult?.download_url || !updateCheckResult?.asset_name) return;
+  updateBusy = true;
+  updateMessage = `Downloading v${updateCheckResult.latest_version}...`;
+  renderApp();
+  try {
+    await installNativeUpdate(updateCheckResult.download_url, updateCheckResult.asset_name);
+  } catch (err) {
+    updateBusy = false;
+    updateMessage = err instanceof Error ? err.message : String(err);
+    renderApp();
+  }
+}
 
 function saveState(): void {
   try {
@@ -619,6 +668,27 @@ function renderSidebarContent(): string {
         <span>Ghost Click-Through</span><span class="kbd">Ctrl+Alt+G</span>
       </div>
     </div>
+
+    <div class="setting-card">
+      <div class="setting-row">
+        <div>
+          <div class="setting-label" style="color:var(--accent); font-weight:700;">App Updates</div>
+          <div class="setting-sublabel">${escapeHtml(updateMessage || `Current version: v${appVersion}`)}</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button id="btn-check-update" class="mini-action-btn" style="flex:1; padding:7px 10px;" ${updateBusy ? 'disabled' : ''}>
+          ${updateBusy ? 'Working...' : 'Check for Updates'}
+        </button>
+        ${
+          updateCheckResult?.has_update && updateCheckResult.download_url
+            ? `<button id="btn-install-update" class="primary-btn" style="flex:1;" ${updateBusy ? 'disabled' : ''}>
+                Update to v${escapeHtml(updateCheckResult.latest_version)}
+              </button>`
+            : ''
+        }
+      </div>
+    </div>
   `;
 }
 
@@ -674,6 +744,14 @@ function renderApp(): void {
             <span class="brand-name">${t.appTitle}</span>
           </div>
           <div class="window-actions">
+            <button id="btn-header-update" class="icon-btn ${updateCheckResult?.has_update ? 'active' : ''}" title="${
+    updateCheckResult?.has_update
+      ? `Update available: v${updateCheckResult.latest_version} (click to install)`
+      : `Check for updates (v${appVersion})`
+  }">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              ${updateCheckResult?.has_update ? '<span class="update-dot"></span>' : ''}
+            </button>
             <button id="btn-pin" class="icon-btn ${state.alwaysOnTop ? 'active' : ''}" title="${t.alwaysOnTop}">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
             </button>
@@ -843,6 +921,24 @@ function bindEvents(): void {
   });
   document.getElementById('mini-drag-handle')?.addEventListener('mousedown', () => {
     void startNativeDrag();
+  });
+
+  document.getElementById('btn-header-update')?.addEventListener('click', () => {
+    if (updateCheckResult?.has_update && updateCheckResult.download_url) {
+      void handleInstallUpdate();
+    } else {
+      if (state.windowMode !== 'expanded') {
+        setWindowMode('expanded');
+      }
+      state.sidebarTab = 'settings';
+      void handleCheckUpdate(false);
+    }
+  });
+  document.getElementById('btn-check-update')?.addEventListener('click', () => {
+    void handleCheckUpdate(false);
+  });
+  document.getElementById('btn-install-update')?.addEventListener('click', () => {
+    void handleInstallUpdate();
   });
 
   document.getElementById('btn-pin')?.addEventListener('click', toggleAlwaysOnTop);
@@ -1262,6 +1358,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 
 async function bootstrap(): Promise<void> {
   applyTheme();
+  appVersion = await getNativeAppVersion();
   renderApp();
 
   // Restore persisted custom WAVs if present
@@ -1290,7 +1387,25 @@ async function bootstrap(): Promise<void> {
     onToggleGhost: () => toggleGhostMode(),
     onToggleMini: () => setWindowMode(state.windowMode === 'mini' ? 'normal' : 'mini'),
     onToggleAlwaysOnTop: () => toggleAlwaysOnTop(),
+    onCheckUpdate: () => {
+      if (state.windowMode !== 'expanded') {
+        setWindowMode('expanded');
+      }
+      state.sidebarTab = 'settings';
+      void handleCheckUpdate(false);
+    },
+    onUpdateStatus: (ev) => {
+      updateMessage = ev.message;
+      renderApp();
+    },
   });
+
+  // Quiet background update check shortly after desktop launch
+  if (isTauriRuntime()) {
+    window.setTimeout(() => {
+      void handleCheckUpdate(true);
+    }, 3000);
+  }
 }
 
 void bootstrap();
