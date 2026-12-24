@@ -249,6 +249,9 @@ body,
 /* Main Control Deck */
 .control-deck {
   flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
   background: var(--chassis-bg);
   border: 1px solid var(--chassis-border);
   border-radius: 14px;
@@ -288,6 +291,7 @@ body,
 /* Top OLED Bar + Left/Right Tactile Square Buttons */
 .oled-row {
   width: 100%;
+  min-width: 0;
   display: flex;
   align-items: stretch;
   gap: 8px;
@@ -338,6 +342,7 @@ body,
 
 .oled-screen {
   flex: 1;
+  min-width: 0;
   background: var(--oled-bg);
   border-radius: 9px;
   display: flex;
@@ -445,6 +450,7 @@ body,
 .wheel-stage {
   flex: 1;
   width: 100%;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -454,8 +460,8 @@ body,
 }
 
 .jog-wheel {
-  width: 196px;
-  height: 196px;
+  width: clamp(148px, 31vh, 196px);
+  height: clamp(148px, 31vh, 196px);
   border-radius: 50%;
   background: var(--wheel-ring);
   box-shadow:
@@ -501,8 +507,8 @@ body,
 }
 
 .tap-ring {
-  width: 112px;
-  height: 112px;
+  width: 57%;
+  height: 57%;
   border-radius: 50%;
   background: var(--tap-ring-bg);
   display: flex;
@@ -513,8 +519,8 @@ body,
 }
 
 .tap-btn {
-  width: 96px;
-  height: 96px;
+  width: 86%;
+  height: 86%;
   border-radius: 50%;
   border: 1px solid var(--chassis-border);
   background: var(--btn-bg);

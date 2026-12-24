@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
@@ -259,14 +259,35 @@ fn set_window_opacity(window: WebviewWindow, opacity: f64) -> Result<(), String>
 
 #[tauri::command]
 fn set_window_mode(window: WebviewWindow, mode: String) -> Result<(), String> {
-    let (w, h) = match mode.as_str() {
-        "mini" => (440.0, 112.0),
+    let (logical_w, logical_h): (f64, f64) = match mode.as_str() {
+        "mini" => (440.0, 114.0),
         "normal" => (440.0, 630.0),
         _ => (820.0, 630.0), // expanded
     };
+
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let target_w = (logical_w * scale).round() as u32;
+    let target_h = (logical_h * scale).round() as u32;
+
     window
-        .set_size(LogicalSize::new(w, h))
-        .map_err(|e| e.to_string())
+        .set_size(PhysicalSize::new(target_w, target_h))
+        .map_err(|e| e.to_string())?;
+
+    // On Windows with decorations:false + resizable:true, SetWindowPos can include
+    // invisible Win32 resize borders in the requested size, shrinking the inner WebView2
+    // client area and clipping the UI. Compensate by the exact deficit if inner_size < target.
+    if let Ok(actual) = window.inner_size() {
+        let deficit_w = target_w.saturating_sub(actual.width);
+        let deficit_h = target_h.saturating_sub(actual.height);
+        if deficit_w > 0 || deficit_h > 0 {
+            let _ = window.set_size(PhysicalSize::new(
+                target_w + deficit_w,
+                target_h + deficit_h,
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 #[tauri::command]
