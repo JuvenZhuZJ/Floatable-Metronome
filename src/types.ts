@@ -111,14 +111,27 @@ export interface MutedBarsConfig {
   muteBars: number;
 }
 
+export type RhythmPattern =
+  | 'even'
+  | 'jazz_ride'
+  | 'upbeats'
+  | 'triplet_shuffle'
+  | 'rock_8ths'
+  | 'bossa_nova'
+  | 'son_clave'
+  | 'rumba_clave'
+  | 'dotted_8th'
+  | 'funk_sync';
+
 export interface PresetItem {
   id: string;
   name: string;
   bpm: number;
   beats: number;
   denominator: 2 | 4 | 8 | 16;
-  subdivision: number; // 1..7
+  subdivision: number; // 1..8
   jazzRide?: boolean;
+  rhythmPattern?: RhythmPattern;
   swing: number; // 50..75
   accents: AccentLevel[];
 }
@@ -127,8 +140,9 @@ export interface MetronomeState {
   bpm: number; // 1..800
   beats: number; // 1..18
   denominator: 2 | 4 | 8 | 16; // default 4
-  subdivision: number; // 1..7 (1 = no subdivision)
-  jazzRide: boolean; // Spang-a-lang skip-beat (1, 2-a, 3, 4-a)
+  subdivision: number; // 1..8 (1 = no subdivision)
+  jazzRide: boolean; // legacy compatibility flag
+  rhythmPattern: RhythmPattern;
   swing: number; // 50..75 (50 = straight)
   offbeatVolume: number; // 0..100
   accents: AccentLevel[];
@@ -187,6 +201,7 @@ export const DEFAULT_STATE: MetronomeState = {
   denominator: 4,
   subdivision: 1,
   jazzRide: false,
+  rhythmPattern: 'even',
   swing: 50,
   offbeatVolume: 65,
   accents: [3, 1, 1, 1],

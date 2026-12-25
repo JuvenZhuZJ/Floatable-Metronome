@@ -10,6 +10,7 @@ import {
   type LanguageCode,
   type MetronomeState,
   type PresetItem,
+  type RhythmPattern,
   type SoundId,
   type ThemeMode,
   type WindowMode,
@@ -815,19 +816,69 @@ function renderApp(): void {
   if (!root) return;
 
   const prevSidebarScrollTop = root.querySelector('.sidebar-scroll')?.scrollTop ?? 0;
+  const prevPopoverScrollTop = root.querySelector('.popover-menu.open')?.scrollTop ?? 0;
 
   const t = getTranslations(state.language);
   const shellOpacityStyle = `style="opacity:${state.clickThrough ? state.opacity / 100 : 1}"`;
+  const activePattern: RhythmPattern = state.rhythmPattern ?? (state.jazzRide ? 'jazz_ride' : 'even');
 
-  const subdivisionItems = [1, 2, 3, 4, 5, 6, 7]
+  const subdivisionGridItems = [1, 2, 3, 4, 5, 6, 7, 8]
     .map((n) => {
-      const label = n === 1 ? t.noSubdivision : `${t.divideBy} ${n}`;
-      return `<button class="popover-item ${!state.jazzRide && state.subdivision === n ? 'selected' : ''}" data-pick-sub="${n}">
-        <span>${label}</span>
-        <span>${n === 1 ? '♩' : `÷${n}`}</span>
-      </button>`;
+      const label = n === 1 ? '♩' : `÷${n}`;
+      return `<button class="denom-pill ${activePattern === 'even' && state.subdivision === n ? 'selected' : ''}" data-pick-sub="${n}" title="${
+        n === 1 ? t.noSubdivision : `${t.divideBy} ${n}`
+      }">${label}</button>`;
     })
     .join('');
+
+  const genreGroups: {
+    heading: string;
+    items: { id: RhythmPattern; label: string; title: string }[];
+  }[] = [
+    {
+      heading: 'Jazz',
+      items: [
+        { id: 'jazz_ride', label: 'Jazz Ride', title: 'Spang-a-lang (1 · 2a · 3 · 4a)' },
+        { id: 'upbeats', label: 'Upbeats', title: 'Off-beat only (· &)' },
+      ],
+    },
+    {
+      heading: 'Blues & Rock',
+      items: [
+        { id: 'triplet_shuffle', label: 'Blues Shuffle', title: 'Triplet shuffle (1 · a)' },
+        { id: 'rock_8ths', label: 'Rock 8ths', title: 'Straight driving 8th notes' },
+      ],
+    },
+    {
+      heading: 'Latin (Salsa & Bossa)',
+      items: [
+        { id: 'bossa_nova', label: 'Bossa Nova', title: 'Brazilian Bossa Nova clave' },
+        { id: 'son_clave', label: 'Son Clave', title: 'Salsa 3-2 Son clave' },
+        { id: 'rumba_clave', label: 'Rumba Clave', title: 'Salsa 3-2 Rumba clave' },
+      ],
+    },
+    {
+      heading: 'Funk & Soul',
+      items: [
+        { id: 'dotted_8th', label: 'Dotted 8th', title: 'Dotted 8th + 16th (1 · · a)' },
+        { id: 'funk_sync', label: 'Funk 16ths', title: 'Syncopated Funk 16th groove' },
+      ],
+    },
+  ];
+
+  const badgeMap: Partial<Record<RhythmPattern, string>> = {
+    jazz_ride: `RIDE ${state.swing}%`,
+    upbeats: `UP ${state.swing}%`,
+    triplet_shuffle: 'SHUF',
+    rock_8ths: 'ROCK',
+    bossa_nova: 'BOSSA',
+    son_clave: 'SON',
+    rumba_clave: 'RUMBA',
+    dotted_8th: 'DOT 8',
+    funk_sync: 'FUNK',
+  };
+  const patternBadge =
+    badgeMap[activePattern] ?? (state.swing > 50 ? `SW ${state.swing}%` : '');
 
   const timeSigItems = Array.from({ length: 18 }, (_, i) => i + 1)
     .map(
@@ -890,14 +941,20 @@ function renderApp(): void {
           <!-- Top OLED Deck -->
           <div class="oled-row">
             <button id="btn-subdivision" class="deck-square-btn" aria-label="Change subdivision">
-              ${getSubdivisionIconSvg(state.jazzRide ? 2 : state.subdivision)}
-              ${
-                state.jazzRide
-                  ? `<span class="sub-badge">RIDE ${state.swing}%</span>`
-                  : state.swing > 50
-                  ? `<span class="sub-badge">SW ${state.swing}%</span>`
-                  : ''
-              }
+              ${getSubdivisionIconSvg(
+                activePattern === 'triplet_shuffle'
+                  ? 3
+                  : activePattern === 'dotted_8th' ||
+                    activePattern === 'bossa_nova' ||
+                    activePattern === 'son_clave' ||
+                    activePattern === 'rumba_clave' ||
+                    activePattern === 'funk_sync'
+                  ? 4
+                  : activePattern !== 'even'
+                  ? 2
+                  : state.subdivision
+              )}
+              ${patternBadge ? `<span class="sub-badge">${patternBadge}</span>` : ''}
             </button>
 
             <div class="oled-screen" id="oled-screen" title="Scroll mouse wheel to adjust BPM (Shift+wheel ±10)">
@@ -930,19 +987,17 @@ function renderApp(): void {
             </button>
           </div>
 
-          <!-- Subdivision & Swing Popover -->
+          <!-- Compact Subdivision & Genre Patterns Popover -->
           <div id="popover-subdivision" class="popover-menu left ${activePopover === 'subdivision' ? 'open' : ''}">
             <div class="popover-section-title">Subdivision</div>
-            <button class="popover-item ${state.jazzRide ? 'selected' : ''}" data-pick-jazz-ride="1">
-              <span>Jazz Ride</span>
-              <span style="font-size:11px; opacity:0.85;">1 · 2a · 3 · 4a</span>
-            </button>
-            ${subdivisionItems}
-            <div class="popover-section-title" style="display:flex; justify-content:space-between; border-top:1px solid var(--card-border); margin-top:4px; padding-top:8px;">
+            <div class="denom-pills">
+              ${subdivisionGridItems}
+            </div>
+            <div class="popover-section-title" style="display:flex; justify-content:space-between;">
               <span>${t.swing}</span>
               <span id="pop-swing-val">${state.swing}%</span>
             </div>
-            <div class="denom-pills" style="border-bottom:none; padding-bottom:4px; margin-bottom:2px;">
+            <div class="denom-pills" style="border-bottom:none; padding-bottom:3px; margin-bottom:1px;">
               ${([50, 58, 66, 72] as const)
                 .map(
                   (sw) =>
@@ -950,11 +1005,11 @@ function renderApp(): void {
                 )
                 .join('')}
             </div>
-            <div style="padding:2px 6px 6px;">
+            <div style="padding:1px 2px 4px;">
               <input
                 id="pop-swing-slider"
                 class="teal-range"
-                style="width:100%; height:16px; --val: ${((state.swing - 50) / 25) * 100}%"
+                style="width:100%; height:14px; --val: ${((state.swing - 50) / 25) * 100}%"
                 type="range"
                 min="50"
                 max="75"
@@ -965,17 +1020,31 @@ function renderApp(): void {
               <span>Off-beat vol</span>
               <span id="pop-offbeat-val">${state.offbeatVolume}%</span>
             </div>
-            <div style="padding:2px 6px 6px;">
+            <div style="padding:1px 2px 6px; border-bottom:1px solid var(--card-border); margin-bottom:4px;">
               <input
                 id="pop-offbeat-slider"
                 class="teal-range"
-                style="width:100%; height:16px; --val: ${state.offbeatVolume}%"
+                style="width:100%; height:14px; --val: ${state.offbeatVolume}%"
                 type="range"
                 min="0"
                 max="100"
                 value="${state.offbeatVolume}"
               />
             </div>
+            ${genreGroups
+              .map(
+                (g) => `
+              <div class="popover-section-title">${g.heading}</div>
+              <div class="pattern-pills">
+                ${g.items
+                  .map(
+                    (p) =>
+                      `<button class="denom-pill ${activePattern === p.id ? 'selected' : ''}" data-pick-pattern="${p.id}" title="${p.title}">${p.label}</button>`
+                  )
+                  .join('')}
+              </div>`
+              )
+              .join('')}
           </div>
 
           <!-- Time Signature Popover -->
@@ -1081,6 +1150,10 @@ function renderApp(): void {
   const nextSidebarScroll = root.querySelector('.sidebar-scroll');
   if (nextSidebarScroll && prevSidebarScrollTop > 0) {
     nextSidebarScroll.scrollTop = prevSidebarScrollTop;
+  }
+  const nextPopoverScroll = root.querySelector('.popover-menu.open');
+  if (nextPopoverScroll && prevPopoverScrollTop > 0) {
+    nextPopoverScroll.scrollTop = prevPopoverScrollTop;
   }
 
   bindEvents();
@@ -1251,12 +1324,21 @@ function bindEvents(): void {
     renderApp();
   });
 
-  document.querySelectorAll<HTMLElement>('[data-pick-jazz-ride]').forEach((btn) => {
+  document.querySelectorAll<HTMLElement>('[data-pick-pattern]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.jazzRide = true;
-      state.subdivision = 2;
-      if (state.swing <= 50) {
+      const pattern = (btn.dataset.pickPattern as RhythmPattern) || 'even';
+      state.rhythmPattern = pattern;
+      state.jazzRide = pattern === 'jazz_ride';
+      if ((pattern === 'jazz_ride' || pattern === 'upbeats') && state.swing <= 50) {
         state.swing = 66;
+      } else if (
+        pattern === 'rock_8ths' ||
+        pattern === 'bossa_nova' ||
+        pattern === 'son_clave' ||
+        pattern === 'rumba_clave' ||
+        pattern === 'dotted_8th'
+      ) {
+        state.swing = 50;
       }
       saveState();
       renderApp();
@@ -1265,6 +1347,7 @@ function bindEvents(): void {
 
   document.querySelectorAll<HTMLElement>('[data-pick-sub]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      state.rhythmPattern = 'even';
       state.jazzRide = false;
       state.subdivision = Number(btn.dataset.pickSub) || 1;
       saveState();
@@ -1276,7 +1359,7 @@ function bindEvents(): void {
     btn.addEventListener('click', () => {
       const sw = Number(btn.dataset.pickSwing) || 50;
       state.swing = sw;
-      if (sw > 50 && !state.jazzRide && state.subdivision === 1) {
+      if (sw > 50 && state.rhythmPattern === 'even' && state.subdivision === 1) {
         state.subdivision = 2;
       }
       saveState();
@@ -1288,19 +1371,26 @@ function bindEvents(): void {
     const rng = e.target as HTMLInputElement;
     const sw = Number(rng.value);
     state.swing = sw;
-    if (sw > 50 && !state.jazzRide && state.subdivision === 1) {
+    if (sw > 50 && state.rhythmPattern === 'even' && state.subdivision === 1) {
       state.subdivision = 2;
     }
     rng.style.setProperty('--val', `${((sw - 50) / 25) * 100}%`);
     const lbl = document.getElementById('pop-swing-val');
     if (lbl) lbl.textContent = `${sw}%`;
+    document.querySelectorAll<HTMLElement>('[data-pick-swing]').forEach((pill) => {
+      pill.classList.toggle('selected', Number(pill.dataset.pickSwing) === sw);
+    });
     const subBadge = document.querySelector('#btn-subdivision .sub-badge');
     if (subBadge) {
-      subBadge.textContent = state.jazzRide ? `RIDE ${sw}%` : `SW ${sw}%`;
+      subBadge.textContent =
+        state.rhythmPattern === 'jazz_ride'
+          ? `RIDE ${sw}%`
+          : state.rhythmPattern === 'upbeats'
+          ? `UP ${sw}%`
+          : `SW ${sw}%`;
     }
     saveState();
   });
-  document.getElementById('pop-swing-slider')?.addEventListener('change', () => renderApp());
 
   document.getElementById('pop-offbeat-slider')?.addEventListener('input', (e) => {
     const rng = e.target as HTMLInputElement;
@@ -1464,7 +1554,8 @@ function bindEvents(): void {
       beats: state.beats,
       denominator: state.denominator,
       subdivision: state.subdivision,
-      jazzRide: state.jazzRide,
+      jazzRide: state.rhythmPattern === 'jazz_ride',
+      rhythmPattern: state.rhythmPattern,
       swing: state.swing,
       accents: [...state.accents],
     };
@@ -1481,7 +1572,8 @@ function bindEvents(): void {
       state.beats = found.beats;
       state.denominator = found.denominator;
       state.subdivision = found.subdivision;
-      state.jazzRide = Boolean(found.jazzRide);
+      state.rhythmPattern = found.rhythmPattern ?? (found.jazzRide ? 'jazz_ride' : 'even');
+      state.jazzRide = state.rhythmPattern === 'jazz_ride';
       state.swing = found.swing;
       state.accents = [...found.accents];
       saveState();

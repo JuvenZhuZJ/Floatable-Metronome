@@ -193,8 +193,24 @@ export class MetronomeEngine {
   }
 
   private getEffectiveSubdivision(state: MetronomeState): number {
-    if (state.jazzRide) return 2;
-    return Math.max(1, Math.min(7, state.subdivision));
+    const pattern = state.rhythmPattern ?? (state.jazzRide ? 'jazz_ride' : 'even');
+    switch (pattern) {
+      case 'jazz_ride':
+      case 'upbeats':
+      case 'rock_8ths':
+        return 2;
+      case 'triplet_shuffle':
+        return 3;
+      case 'dotted_8th':
+      case 'bossa_nova':
+      case 'son_clave':
+      case 'rumba_clave':
+      case 'funk_sync':
+        return 4;
+      case 'even':
+      default:
+        return Math.max(1, Math.min(8, state.subdivision));
+    }
   }
 
   private getSubdivisionStepDuration(state: MetronomeState, subIndex: number): number {
@@ -202,8 +218,16 @@ export class MetronomeEngine {
     const sub = this.getEffectiveSubdivision(state);
     if (sub === 1) return beatDur;
 
-    // Apply swing ratio (50%..75%) for even subdivisions (2 or 4) and Jazz Ride
-    if ((sub === 2 || sub === 4) && state.swing > 50) {
+    const pattern = state.rhythmPattern ?? (state.jazzRide ? 'jazz_ride' : 'even');
+    const straightOnly =
+      pattern === 'dotted_8th' ||
+      pattern === 'bossa_nova' ||
+      pattern === 'son_clave' ||
+      pattern === 'rumba_clave' ||
+      pattern === 'rock_8ths';
+
+    // Apply swing ratio (50%..75%) for even ÷2/÷4, Jazz Ride, Upbeats, and Funk
+    if ((sub === 2 || sub === 4) && !straightOnly && state.swing > 50) {
       const pairDur = beatDur / (sub / 2);
       const swingFrac = Math.min(0.75, Math.max(0.5, state.swing / 100));
       return subIndex % 2 === 0 ? pairDur * swingFrac : pairDur * (1 - swingFrac);
@@ -227,6 +251,7 @@ export class MetronomeEngine {
     const subIdx = this.currentSub;
     const isMainBeat = subIdx === 0;
     const beatDur = this.getBeatDurationSec(state);
+    const pattern = state.rhythmPattern ?? (state.jazzRide ? 'jazz_ride' : 'even');
 
     // Muted-Bars Pocket Trainer check
     let isMutedBar = false;
@@ -259,8 +284,44 @@ export class MetronomeEngine {
 
     // Play audio (suppressed during Muted-Bars silent bars)
     if (!isMutedBar) {
-      if (isMainBeat) {
-        if (accent > 0) {
+      const isBarGridPattern =
+        pattern === 'bossa_nova' ||
+        pattern === 'son_clave' ||
+        pattern === 'rumba_clave' ||
+        pattern === 'funk_sync';
+
+      if (isBarGridPattern && !this.isInCountIn) {
+        // 16-step bar-level groove patterns (step 0..15 across 4 beats)
+        const step16 = (beatIdx * 4 + subIdx) % 16;
+        const hitSteps: Record<string, number[]> = {
+          bossa_nova: [0, 3, 6, 10, 13],  // Classic Bossa Nova clave
+          son_clave: [0, 3, 6, 10, 12],   // Classic Salsa 3-2 Son clave
+          rumba_clave: [0, 3, 7, 10, 12], // Classic Salsa 3-2 Rumba clave
+          funk_sync: [0, 2, 3, 6, 8, 10, 11, 14], // Syncopated Funk 16ths
+        };
+        const hits = hitSteps[pattern] ?? [];
+        if (hits.includes(step16)) {
+          const isStrong = step16 === 0 || (pattern === 'funk_sync' && step16 === 8);
+          const chIdx: 0 | 1 | 2 = isStrong ? 2 : isMainBeat ? 1 : 0;
+          const ch = state.accentChannels[chIdx];
+          const vol = isMainBeat
+            ? ch.volume / 100
+            : (ch.volume / 100) * Math.max(0.35, state.offbeatVolume / 100);
+          this.synth.playSound(
+            this.ctx,
+            ch.sound,
+            time,
+            vol,
+            isStrong ? 3 : isMainBeat ? 2 : 1,
+            beatIdx + 1,
+            !isMainBeat && pattern === 'funk_sync',
+            chIdx
+          );
+        }
+      } else if (isMainBeat) {
+        // In "upbeats" mode (outside count-in), skip downbeat click so only off-beats sound
+        const playDownbeat = this.isInCountIn || pattern !== 'upbeats';
+        if (playDownbeat && accent > 0) {
           const chIdx = (accent - 1) as 0 | 1 | 2;
           const ch = state.accentChannels[chIdx];
           this.synth.playSound(
@@ -275,20 +336,35 @@ export class MetronomeEngine {
           );
         }
       } else if (!this.isInCountIn) {
-        // Jazz Ride (spang-a-lang): only play swung skip-beat on beats 2, 4, 6...
-        const shouldPlaySub = state.jazzRide ? beatIdx % 2 === 1 : accent > 0;
+        let shouldPlaySub = false;
+        if (pattern === 'jazz_ride') {
+          shouldPlaySub = beatIdx % 2 === 1 && subIdx === 1;
+        } else if (pattern === 'triplet_shuffle') {
+          shouldPlaySub = accent > 0 && subIdx === 2;
+        } else if (pattern === 'dotted_8th') {
+          shouldPlaySub = accent > 0 && subIdx === 3;
+        } else if (pattern === 'upbeats' || pattern === 'rock_8ths') {
+          shouldPlaySub = accent > 0 && subIdx === 1;
+        } else {
+          shouldPlaySub = accent > 0;
+        }
+
         if (shouldPlaySub && state.offbeatVolume > 0) {
-          const ch = state.accentChannels[0];
-          const offbeatGain = (ch.volume / 100) * (state.offbeatVolume / 100);
+          const chIdx = pattern === 'upbeats' && accent > 0 ? ((accent - 1) as 0 | 1 | 2) : 0;
+          const ch = state.accentChannels[chIdx];
+          const offbeatGain =
+            pattern === 'upbeats'
+              ? (ch.volume / 100) * Math.max(0.25, state.offbeatVolume / 100)
+              : (ch.volume / 100) * (state.offbeatVolume / 100);
           this.synth.playSound(
             this.ctx,
             ch.sound,
             time,
             offbeatGain,
-            1,
+            pattern === 'upbeats' ? accent : 1,
             beatIdx + 1,
-            true,
-            0
+            pattern !== 'upbeats',
+            chIdx
           );
         }
       }
