@@ -43,6 +43,7 @@ struct GitHubRelease {
 #[derive(Deserialize)]
 struct GitHubAsset {
     name: String,
+    url: String,
     browser_download_url: String,
 }
 
@@ -57,36 +58,53 @@ fn parse_semver(v: &str) -> (u64, u64, u64) {
     )
 }
 
+fn is_current_exe_dir_writable() -> bool {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let probe = dir.join(".fm-write-probe");
+            if std::fs::write(&probe, b"ok").is_ok() {
+                let _ = std::fs::remove_file(&probe);
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[tauri::command]
 fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
 #[tauri::command]
-fn check_for_update() -> Result<UpdateCheckResult, String> {
+async fn check_for_update(github_token: Option<String>) -> Result<UpdateCheckResult, String> {
     let current_version = env!("CARGO_PKG_VERSION").to_string();
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .user_agent("Floatable-Metronome-Updater")
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 
-    let resp = client
+    let token = github_token
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let mut req = client
         .get(GITHUB_LATEST_RELEASE_API)
+        .header("Accept", "application/vnd.github+json");
+    if let Some(ref tok) = token {
+        req = req.bearer_auth(tok);
+    }
+
+    let resp = req
         .send()
+        .await
         .map_err(|e| format!("Failed to reach GitHub: {e}"))?;
 
     if resp.status().as_u16() == 404 {
-        return Ok(UpdateCheckResult {
-            current_version: current_version.clone(),
-            latest_version: current_version,
-            has_update: false,
-            download_url: None,
-            asset_name: None,
-            release_url: Some(
-                "https://github.com/JuvenZhuZJ/Floatable-Metronome/releases".to_string(),
-            ),
-            notes: "No releases published yet.".to_string(),
-        });
+        return Err(
+            "Release not accessible (HTTP 404). Make the repo public or add a GitHub token below."
+                .to_string(),
+        );
     }
 
     if !resp.status().is_success() {
@@ -95,34 +113,61 @@ fn check_for_update() -> Result<UpdateCheckResult, String> {
 
     let release: GitHubRelease = resp
         .json()
+        .await
         .map_err(|e| format!("Failed to parse release info: {e}"))?;
 
     let latest_clean = release.tag_name.trim().trim_start_matches(['v', 'V']).to_string();
     let has_update = parse_semver(&latest_clean) > parse_semver(&current_version);
 
-    // Prefer portable .exe for seamless in-place self-swap, fallback to NSIS setup.exe
-    let chosen_asset = release
-        .assets
-        .iter()
-        .find(|a| a.name.eq_ignore_ascii_case("floatable-metronome.exe"))
-        .or_else(|| {
-            release
-                .assets
-                .iter()
-                .find(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
-        })
-        .or_else(|| {
-            release
-                .assets
-                .iter()
-                .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
-        });
+    // If current install directory is writable (portable .exe or per-user install),
+    // prefer portable floatable-metronome.exe for silent in-place swap;
+    // otherwise (e.g. Program Files) prefer the NSIS setup.exe installer.
+    let writable = is_current_exe_dir_writable();
+    let chosen_asset = if writable {
+        release
+            .assets
+            .iter()
+            .find(|a| a.name.eq_ignore_ascii_case("floatable-metronome.exe"))
+            .or_else(|| {
+                release
+                    .assets
+                    .iter()
+                    .find(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
+            })
+    } else {
+        release
+            .assets
+            .iter()
+            .find(|a| a.name.to_ascii_lowercase().ends_with("-setup.exe"))
+            .or_else(|| {
+                release
+                    .assets
+                    .iter()
+                    .find(|a| a.name.eq_ignore_ascii_case("floatable-metronome.exe"))
+            })
+    }
+    .or_else(|| {
+        release
+            .assets
+            .iter()
+            .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
+    });
+
+    // For private repos with a token, GitHub requires downloading via asset API `url`
+    // with `Accept: application/octet-stream`. For public repos, `browser_download_url` works directly.
+    let download_url = chosen_asset.map(|a| {
+        if token.is_some() {
+            a.url.clone()
+        } else {
+            a.browser_download_url.clone()
+        }
+    });
 
     Ok(UpdateCheckResult {
         current_version,
         latest_version: latest_clean,
         has_update,
-        download_url: chosen_asset.map(|a| a.browser_download_url.clone()),
+        download_url,
         asset_name: chosen_asset.map(|a| a.name.clone()),
         release_url: Some(release.html_url),
         notes: release.body.unwrap_or_default(),
@@ -130,7 +175,12 @@ fn check_for_update() -> Result<UpdateCheckResult, String> {
 }
 
 #[tauri::command]
-fn install_update(app: AppHandle, download_url: String, asset_name: String) -> Result<(), String> {
+async fn install_update(
+    app: AppHandle,
+    download_url: String,
+    asset_name: String,
+    github_token: Option<String>,
+) -> Result<(), String> {
     let _ = app.emit(
         "update-status",
         UpdateStatusPayload {
@@ -139,18 +189,30 @@ fn install_update(app: AppHandle, download_url: String, asset_name: String) -> R
         },
     );
 
-    let client = reqwest::blocking::Client::builder()
+    let client = reqwest::Client::builder()
         .user_agent("Floatable-Metronome-Updater")
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 
-    let bytes = client
-        .get(&download_url)
+    let token = github_token
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let mut req = client.get(&download_url);
+    if let Some(ref tok) = token {
+        req = req
+            .bearer_auth(tok)
+            .header("Accept", "application/octet-stream");
+    }
+
+    let bytes = req
         .send()
+        .await
         .map_err(|e| format!("Download failed: {e}"))?
         .error_for_status()
         .map_err(|e| format!("Download HTTP error: {e}"))?
         .bytes()
+        .await
         .map_err(|e| format!("Failed reading update bytes: {e}"))?;
 
     let temp_dir = std::env::temp_dir().join("floatable-metronome-update");
@@ -176,21 +238,23 @@ fn install_update(app: AppHandle, download_url: String, asset_name: String) -> R
         let lower_name = asset_name.to_ascii_lowercase();
 
         if lower_name.ends_with("-setup.exe") {
-            // Silent NSIS installer replaces the app and relaunches
+            // Launch NSIS installer (handles UAC if installed in Program Files)
             Command::new(&downloaded_path)
-                .arg("/S")
-                .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
                 .map_err(|e| format!("Failed to launch installer: {e}"))?;
         } else {
-            // Portable .exe self-swap via transient batch helper
+            // Portable .exe self-swap via transient batch helper with retry loop
             let current_exe =
                 std::env::current_exe().map_err(|e| format!("Cannot locate current exe: {e}"))?;
             let script_path = temp_dir.join("apply-update.cmd");
             let script = format!(
                 "@echo off\r\n\
-                 ping 127.0.0.1 -n 3 > nul\r\n\
-                 copy /Y \"{src}\" \"{dst}\" > nul\r\n\
+                 setlocal\r\n\
+                 for /L %%i in (1,1,15) do (\r\n\
+                   ping 127.0.0.1 -n 2 > nul\r\n\
+                   copy /Y \"{src}\" \"{dst}\" > nul 2>&1 && goto :relaunch\r\n\
+                 )\r\n\
+                 :relaunch\r\n\
                  start \"\" \"{dst}\"\r\n\
                  del /F /Q \"{src}\" > nul 2>&1\r\n\
                  del /F /Q \"%~f0\" > nul 2>&1\r\n",

@@ -76,10 +76,12 @@ let screenFlashTimeout: number | null = null;
 let numberFlashTimeout: number | null = null;
 let pendulumRafId: number | null = null;
 
+const GH_TOKEN_STORAGE_KEY = 'floatable_metronome_gh_token';
 let appVersion = '0.1.0';
 let updateCheckResult: UpdateCheckResult | null = null;
 let updateBusy = false;
 let updateMessage = '';
+let githubToken = localStorage.getItem(GH_TOKEN_STORAGE_KEY) || '';
 
 async function handleCheckUpdate(silent = false): Promise<void> {
   if (updateBusy) return;
@@ -89,7 +91,7 @@ async function handleCheckUpdate(silent = false): Promise<void> {
     renderApp();
   }
   try {
-    const res = await checkForNativeUpdate();
+    const res = await checkForNativeUpdate(githubToken);
     updateCheckResult = res;
     appVersion = res.current_version;
     if (res.has_update) {
@@ -113,7 +115,11 @@ async function handleInstallUpdate(): Promise<void> {
   updateMessage = `Downloading v${updateCheckResult.latest_version}...`;
   renderApp();
   try {
-    await installNativeUpdate(updateCheckResult.download_url, updateCheckResult.asset_name);
+    await installNativeUpdate(
+      updateCheckResult.download_url,
+      updateCheckResult.asset_name,
+      githubToken
+    );
   } catch (err) {
     updateBusy = false;
     updateMessage = err instanceof Error ? err.message : String(err);
@@ -676,6 +682,13 @@ function renderSidebarContent(): string {
           <div class="setting-sublabel">${escapeHtml(updateMessage || `Current version: v${appVersion}`)}</div>
         </div>
       </div>
+      <input
+        id="gh-token-input"
+        class="styled-input"
+        type="password"
+        placeholder="GitHub token (optional, only for private repo)"
+        value="${escapeHtml(githubToken)}"
+      />
       <div style="display:flex; gap:6px;">
         <button id="btn-check-update" class="mini-action-btn" style="flex:1; padding:7px 10px;" ${updateBusy ? 'disabled' : ''}>
           ${updateBusy ? 'Working...' : 'Check for Updates'}
@@ -920,6 +933,18 @@ function bindEvents(): void {
     void startNativeDrag();
   });
 
+  document.getElementById('gh-token-input')?.addEventListener('input', (e) => {
+    githubToken = (e.target as HTMLInputElement).value.trim();
+    try {
+      if (githubToken) {
+        localStorage.setItem(GH_TOKEN_STORAGE_KEY, githubToken);
+      } else {
+        localStorage.removeItem(GH_TOKEN_STORAGE_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  });
   document.getElementById('btn-check-update')?.addEventListener('click', () => {
     void handleCheckUpdate(false);
   });

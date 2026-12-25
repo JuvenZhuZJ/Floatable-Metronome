@@ -46,7 +46,7 @@ export async function getNativeAppVersion(): Promise<string> {
   }
 }
 
-export async function checkForNativeUpdate(): Promise<UpdateCheckResult> {
+export async function checkForNativeUpdate(githubToken?: string): Promise<UpdateCheckResult> {
   if (!isTauriRuntime()) {
     return {
       current_version: '0.1.0-preview',
@@ -59,13 +59,23 @@ export async function checkForNativeUpdate(): Promise<UpdateCheckResult> {
     };
   }
   const { invoke } = await import('@tauri-apps/api/core');
-  return await invoke<UpdateCheckResult>('check_for_update');
+  return await invoke<UpdateCheckResult>('check_for_update', {
+    githubToken: githubToken || null,
+  });
 }
 
-export async function installNativeUpdate(downloadUrl: string, assetName: string): Promise<void> {
+export async function installNativeUpdate(
+  downloadUrl: string,
+  assetName: string,
+  githubToken?: string
+): Promise<void> {
   if (!isTauriRuntime()) return;
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('install_update', { downloadUrl, assetName });
+  await invoke('install_update', {
+    downloadUrl,
+    assetName,
+    githubToken: githubToken || null,
+  });
 }
 
 export async function setNativeAlwaysOnTop(enabled: boolean): Promise<void> {
