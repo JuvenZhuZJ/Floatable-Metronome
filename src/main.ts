@@ -26,6 +26,7 @@ import {
   registerNativeListeners,
   setNativeAlwaysOnTop,
   setNativeClickThrough,
+  setNativeGhostButtonRect,
   setNativeOpacity,
   setNativeWindowMode,
   startNativeDrag,
@@ -342,8 +343,25 @@ function setWindowMode(mode: WindowMode): void {
   renderApp();
 }
 
+function syncGhostButtonRect(): void {
+  if (!state.clickThrough) return;
+  window.requestAnimationFrame(() => {
+    const id = state.windowMode === 'mini' ? 'mini-btn-ghost' : 'btn-ghost';
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      void setNativeGhostButtonRect(rect.left, rect.top, rect.width, rect.height);
+    }
+  });
+}
+
 function toggleAlwaysOnTop(): void {
   state.alwaysOnTop = !state.alwaysOnTop;
+  if (!state.alwaysOnTop && state.clickThrough) {
+    state.clickThrough = false;
+    void setNativeClickThrough(false);
+  }
   saveState();
   void setNativeAlwaysOnTop(state.alwaysOnTop);
   renderApp();
@@ -351,9 +369,14 @@ function toggleAlwaysOnTop(): void {
 
 function toggleGhostMode(): void {
   state.clickThrough = !state.clickThrough;
+  if (state.clickThrough && !state.alwaysOnTop) {
+    state.alwaysOnTop = true;
+    void setNativeAlwaysOnTop(true);
+  }
   saveState();
-  void setNativeClickThrough(state.clickThrough);
   renderApp();
+  syncGhostButtonRect();
+  void setNativeClickThrough(state.clickThrough);
 }
 
 function setOpacity(val: number): void {
@@ -729,9 +752,24 @@ function renderApp(): void {
             <span class="brand-name">${t.appTitle}</span>
           </div>
           <div class="window-actions">
-            <button id="btn-pin" class="icon-btn ${state.alwaysOnTop ? 'active' : ''}" title="${t.alwaysOnTop}">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
-            </button>
+            ${
+              state.alwaysOnTop
+                ? `<button id="btn-ghost" class="icon-btn ${state.clickThrough ? 'active' : ''}" title="${
+                    state.clickThrough
+                      ? 'Exit Click-Through Ghost Mode (Ctrl+Alt+G)'
+                      : `${t.clickThrough} (Ctrl+Alt+G)`
+                  }" aria-label="${state.clickThrough ? 'Unlock Ghost Mode' : 'Enable Ghost Mode'}">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg>
+                  </button>`
+                : ''
+            }
+            ${
+              !state.clickThrough
+                ? `<button id="btn-pin" class="icon-btn ${state.alwaysOnTop ? 'active' : ''}" title="${t.alwaysOnTop}">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                  </button>`
+                : ''
+            }
             <button id="btn-mini" class="icon-btn" title="${t.miniMode} (Ctrl+Alt+M)">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><rect x="11.5" y="12.5" width="7.5" height="5" rx="1.2" fill="currentColor" stroke="none"/></svg>
             </button>
@@ -875,6 +913,13 @@ function renderApp(): void {
             <button id="mini-bpm-inc" class="oled-step-btn" style="height:30px; width:28px;">+</button>
           </div>
           <button id="mini-tap-btn" class="mini-action-btn" style="height:36px; padding:0 10px;">${t.tap}</button>
+          ${
+            state.clickThrough
+              ? `<button id="mini-btn-ghost" class="icon-btn active" title="Exit Click-Through Ghost Mode (Ctrl+Alt+G)" aria-label="Unlock Ghost Mode">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/></svg>
+                </button>`
+              : ''
+          }
           <button id="mini-expand-btn" class="icon-btn" title="Expand full metronome">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
           </button>
@@ -893,6 +938,7 @@ function renderApp(): void {
   }
 
   bindEvents();
+  syncGhostButtonRect();
 }
 
 function bindEvents(): void {
@@ -913,6 +959,8 @@ function bindEvents(): void {
     void handleInstallUpdate();
   });
 
+  document.getElementById('btn-ghost')?.addEventListener('click', toggleGhostMode);
+  document.getElementById('mini-btn-ghost')?.addEventListener('click', toggleGhostMode);
   document.getElementById('btn-pin')?.addEventListener('click', toggleAlwaysOnTop);
   document.getElementById('btn-mini')?.addEventListener('click', () => setWindowMode('mini'));
   document.getElementById('mini-expand-btn')?.addEventListener('click', () => setWindowMode('normal'));
@@ -1315,6 +1363,8 @@ document.addEventListener('keydown', (e) => {
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
   if (state.theme === 'system') applyTheme();
 });
+
+window.addEventListener('resize', () => syncGhostButtonRect());
 
 async function bootstrap(): Promise<void> {
   applyTheme();

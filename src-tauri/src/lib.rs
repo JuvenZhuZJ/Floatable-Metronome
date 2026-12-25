@@ -1,13 +1,33 @@
 use serde::{Deserialize, Serialize};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 const GITHUB_LATEST_RELEASE_API: &str =
     "https://api.github.com/repos/JuvenZhuZJ/Floatable-Metronome/releases/latest";
+
+struct GhostUnlockState {
+    active: AtomicBool,
+    polling: AtomicBool,
+    rect: Mutex<(f64, f64, f64, f64)>, // logical (x, y, w, h) relative to webview inner_position
+}
+
+impl Default for GhostUnlockState {
+    fn default() -> Self {
+        Self {
+            active: AtomicBool::new(false),
+            polling: AtomicBool::new(false),
+            rect: Mutex::new((0.0, 0.0, 0.0, 0.0)),
+        }
+    }
+}
 
 #[derive(Clone, Serialize)]
 struct MonitorFlashPayload {
@@ -289,10 +309,96 @@ fn set_always_on_top(window: WebviewWindow, enabled: bool) -> Result<(), String>
 }
 
 #[tauri::command]
-fn set_click_through(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+fn set_ghost_button_rect(
+    state: State<'_, GhostUnlockState>,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) {
+    if let Ok(mut guard) = state.rect.lock() {
+        *guard = (x, y, width, height);
+    }
+}
+
+#[tauri::command]
+fn set_click_through(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, GhostUnlockState>,
+    enabled: bool,
+) -> Result<(), String> {
+    state.active.store(enabled, Ordering::SeqCst);
     window
         .set_ignore_cursor_events(enabled)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+
+    #[cfg(windows)]
+    if enabled && !state.polling.swap(true, Ordering::SeqCst) {
+        let app_handle = app.clone();
+        std::thread::spawn(move || {
+            use windows_sys::Win32::Foundation::POINT;
+            use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+            let mut currently_ignoring = true;
+
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                let ghost = app_handle.state::<GhostUnlockState>();
+                if !ghost.active.load(Ordering::SeqCst) {
+                    if let Some(win) = app_handle.get_webview_window("main") {
+                        let _ = win.set_ignore_cursor_events(false);
+                    }
+                    ghost.polling.store(false, Ordering::SeqCst);
+                    break;
+                }
+
+                let Some(win) = app_handle.get_webview_window("main") else {
+                    ghost.polling.store(false, Ordering::SeqCst);
+                    break;
+                };
+
+                let (rx, ry, rw, rh) = ghost
+                    .rect
+                    .lock()
+                    .map(|g| *g)
+                    .unwrap_or((0.0, 0.0, 0.0, 0.0));
+                if rw <= 0.0 || rh <= 0.0 {
+                    continue;
+                }
+
+                let mut pt = POINT { x: 0, y: 0 };
+                let ok = unsafe { GetCursorPos(&mut pt) != 0 };
+                if !ok {
+                    continue;
+                }
+
+                if let (Ok(inner_pos), Ok(scale)) = (win.inner_position(), win.scale_factor()) {
+                    let local_x = (pt.x - inner_pos.x) as f64 / scale;
+                    let local_y = (pt.y - inner_pos.y) as f64 / scale;
+                    // 5px forgiving hit margin around the Ghost Unlock button
+                    let pad = 5.0;
+                    let over_unlock = local_x >= rx - pad
+                        && local_x <= rx + rw + pad
+                        && local_y >= ry - pad
+                        && local_y <= ry + rh + pad;
+
+                    let should_ignore = !over_unlock;
+                    if should_ignore != currently_ignoring {
+                        let _ = win.set_ignore_cursor_events(should_ignore);
+                        currently_ignoring = should_ignore;
+                    }
+                }
+            }
+        });
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+    }
+
+    Ok(())
 }
 
 #[tauri::command]
@@ -434,6 +540,9 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit("tray-toggle-aot", ());
             }
             "tray_exit_ghost" => {
+                app.state::<GhostUnlockState>()
+                    .active
+                    .store(false, Ordering::SeqCst);
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.set_ignore_cursor_events(false);
                 }
@@ -521,6 +630,7 @@ fn setup_global_hotkeys(app: &AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(GhostUnlockState::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.show();
@@ -550,6 +660,7 @@ pub fn run() {
             install_update,
             set_always_on_top,
             set_click_through,
+            set_ghost_button_rect,
             set_window_opacity,
             set_window_mode,
             hide_to_tray,

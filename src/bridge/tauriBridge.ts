@@ -108,6 +108,21 @@ export async function setNativeClickThrough(enabled: boolean): Promise<void> {
   }
 }
 
+export async function setNativeGhostButtonRect(
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    await invoke('set_ghost_button_rect', { x, y, width, height });
+  } catch {
+    // ignore
+  }
+}
+
 export async function setNativeWindowMode(mode: WindowMode): Promise<void> {
   if (!isTauriRuntime()) return;
   try {
