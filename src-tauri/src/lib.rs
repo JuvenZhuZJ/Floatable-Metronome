@@ -316,6 +316,7 @@ fn set_ghost_button_rect(
     width: f64,
     height: f64,
 ) {
+    // Normalized [0..1] coordinates relative to viewport width/height
     if let Ok(mut guard) = state.rect.lock() {
         *guard = (x, y, width, height);
     }
@@ -337,10 +338,10 @@ fn set_click_through(
     if enabled && !state.polling.swap(true, Ordering::SeqCst) {
         let app_handle = app.clone();
         std::thread::spawn(move || {
-            use windows_sys::Win32::Foundation::POINT;
+            use windows_sys::Win32::Foundation::{POINT, RECT};
             use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
             use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-            use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetCursorPos};
 
             let mut currently_ignoring = true;
 
@@ -360,26 +361,24 @@ fn set_click_through(
                     break;
                 };
 
-                // If the user is actively holding the left mouse button down after hovering
-                // over the Ghost button (e.g. dragging the window), keep cursor events enabled
-                // until they release the mouse button so fast drags never drop mid-move.
-                let left_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
+                // Keep cursor events unlocked while left mouse button is held during an active drag
+                let left_down =
+                    unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
                 if !currently_ignoring && left_down {
                     continue;
                 }
 
-                let (rx, ry, rw, rh) = ghost
+                let (nx, ny, nw, nh) = ghost
                     .rect
                     .lock()
                     .map(|g| *g)
                     .unwrap_or((0.0, 0.0, 0.0, 0.0));
-                if rw <= 0.0 || rh <= 0.0 {
+                if nw <= 0.0 || nh <= 0.0 {
                     continue;
                 }
 
                 let mut pt = POINT { x: 0, y: 0 };
-                let ok = unsafe { GetCursorPos(&mut pt) != 0 };
-                if !ok {
+                if unsafe { GetCursorPos(&mut pt) == 0 } {
                     continue;
                 }
 
@@ -387,41 +386,51 @@ fn set_click_through(
                     continue;
                 };
                 let mut client_origin = POINT { x: 0, y: 0 };
-                let client_ok = unsafe { ClientToScreen(hwnd.0 as _, &mut client_origin) != 0 };
-                if !client_ok {
+                let mut client_rect = RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                };
+                let ok_origin =
+                    unsafe { ClientToScreen(hwnd.0 as _, &mut client_origin) != 0 };
+                let ok_rect = unsafe { GetClientRect(hwnd.0 as _, &mut client_rect) != 0 };
+                if !ok_origin || !ok_rect {
                     continue;
                 }
 
-                if let (Ok(scale), Ok(inner_size)) = (win.scale_factor(), win.inner_size()) {
-                    let local_x = (pt.x - client_origin.x) as f64 / scale;
-                    let local_y = (pt.y - client_origin.y) as f64 / scale;
-                    let win_w = inner_size.width as f64 / scale;
-                    let win_h = inner_size.height as f64 / scale;
+                let client_w = (client_rect.right - client_rect.left) as f64;
+                let client_h = (client_rect.bottom - client_rect.top) as f64;
+                if client_w <= 1.0 || client_h <= 1.0 {
+                    continue;
+                }
 
-                    // Generous 8px margin so every pixel of the Ghost button is effortlessly clickable/draggable
-                    let pad = 8.0;
-                    let over_unlock = local_x >= rx - pad
-                        && local_x <= rx + rw + pad
-                        && local_y >= ry - pad
-                        && local_y <= ry + rh + pad;
+                // Normalized cursor position in [0..1] — completely immune to DPI/zoom differences
+                let rel_x = (pt.x - client_origin.x) as f64 / client_w;
+                let rel_y = (pt.y - client_origin.y) as f64 / client_h;
 
-                    // 10px outer border band around the app is draggable in Ghost Mode
-                    let border = 10.0;
-                    let in_window = local_x >= 0.0
-                        && local_x <= win_w
-                        && local_y >= 0.0
-                        && local_y <= win_h;
-                    let over_border = in_window
-                        && (local_x <= border
-                            || local_x >= win_w - border
-                            || local_y <= border
-                            || local_y >= win_h - border);
+                // Small 4px-equivalent margin around the exact Ghost button bounds
+                let pad_x = 4.0 / client_w;
+                let pad_y = 4.0 / client_h;
+                let over_unlock = rel_x >= nx - pad_x
+                    && rel_x <= nx + nw + pad_x
+                    && rel_y >= ny - pad_y
+                    && rel_y <= ny + nh + pad_y;
 
-                    let should_ignore = !(over_unlock || over_border);
-                    if should_ignore != currently_ignoring {
-                        let _ = win.set_ignore_cursor_events(should_ignore);
-                        currently_ignoring = should_ignore;
-                    }
+                // 10px outer border band around the window is draggable in Ghost Mode
+                let border_x = 10.0 / client_w;
+                let border_y = 10.0 / client_h;
+                let in_window = rel_x >= 0.0 && rel_x <= 1.0 && rel_y >= 0.0 && rel_y <= 1.0;
+                let over_border = in_window
+                    && (rel_x <= border_x
+                        || rel_x >= 1.0 - border_x
+                        || rel_y <= border_y
+                        || rel_y >= 1.0 - border_y);
+
+                let should_ignore = !(over_unlock || over_border);
+                if should_ignore != currently_ignoring {
+                    let _ = win.set_ignore_cursor_events(should_ignore);
+                    currently_ignoring = should_ignore;
                 }
             }
         });

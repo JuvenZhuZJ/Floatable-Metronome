@@ -353,8 +353,15 @@ function syncGhostButtonRect(): void {
     const btn = document.getElementById(id);
     if (!btn) return;
     const rect = btn.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      void setNativeGhostButtonRect(rect.left, rect.top, rect.width, rect.height);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (rect.width > 0 && rect.height > 0 && vw > 0 && vh > 0) {
+      void setNativeGhostButtonRect(
+        rect.left / vw,
+        rect.top / vh,
+        rect.width / vw,
+        rect.height / vh
+      );
     }
   });
 }
