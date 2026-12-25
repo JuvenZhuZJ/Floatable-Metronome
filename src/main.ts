@@ -1029,12 +1029,12 @@ function renderApp(): void {
         </div>
       </section>
 
-      <!-- Right Sidebar: Settings / Presets / Trainer -->
+      <!-- Right Sidebar: Presets / Trainer / Settings -->
       <aside class="sidebar-column">
         <div class="sidebar-tabs">
-          <button class="sidebar-tab-btn ${state.sidebarTab === 'settings' ? 'active' : ''}" data-tab="settings">${t.settings}</button>
           <button class="sidebar-tab-btn ${state.sidebarTab === 'presets' ? 'active' : ''}" data-tab="presets">${t.presets}</button>
           <button class="sidebar-tab-btn ${state.sidebarTab === 'trainer' ? 'active' : ''}" data-tab="trainer">${t.trainer}</button>
+          <button class="sidebar-tab-btn ${state.sidebarTab === 'settings' ? 'active' : ''}" data-tab="settings">${t.settings}</button>
         </div>
         <div class="sidebar-scroll">
           ${renderSidebarContent()}
