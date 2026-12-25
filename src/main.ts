@@ -327,14 +327,20 @@ function clearFlashes(): void {
 
 function startPendulumLoop(): void {
   stopPendulumLoop();
-  const beam = document.getElementById('pendulum-beam');
-  const miniBeam = document.getElementById('mini-pendulum-beam');
   const tick = () => {
     if (!isPlaying || !state.pendulumMode) return;
     const pos = engine.getPendulumPosition();
     const pct = `${(6 + pos * 88).toFixed(2)}%`;
-    if (beam) beam.style.left = pct;
-    if (miniBeam) miniBeam.style.left = pct;
+    const beam = document.getElementById('pendulum-beam');
+    const miniBeam = document.getElementById('mini-pendulum-beam');
+    if (beam) {
+      beam.classList.add('visible');
+      beam.style.left = pct;
+    }
+    if (miniBeam) {
+      miniBeam.classList.add('visible');
+      miniBeam.style.left = pct;
+    }
     pendulumRafId = window.requestAnimationFrame(tick);
   };
   pendulumRafId = window.requestAnimationFrame(tick);

@@ -284,26 +284,27 @@ body,
   overflow: visible;
 }
 
-/* Flash numbers translucent overlay behind control deck */
+/* Flash numbers translucent overlay above control deck */
 .flash-number-bg {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(72px, 26vh, 116px);
+  font-size: clamp(80px, 28vh, 118px);
   font-weight: 800;
   color: var(--accent);
+  text-shadow: 0 0 18px var(--accent-glow);
   opacity: 0;
   pointer-events: none;
-  z-index: 0;
+  z-index: 15;
   line-height: 1;
   transition: opacity 150ms ease-out, transform 150ms ease-out;
   transform: scale(0.92);
 }
 .flash-number-bg.active {
   transition: none;
-  opacity: 0.22;
+  opacity: 0.42;
   transform: scale(1.03);
 }
 
