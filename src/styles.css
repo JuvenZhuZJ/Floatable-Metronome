@@ -256,23 +256,24 @@ body,
   border: 1px solid var(--chassis-border);
   border-radius: 14px;
   box-shadow: var(--module-shadow);
-  padding: 12px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 10px;
   position: relative;
   overflow: visible;
 }
 
-/* Flash numbers translucent overlay behind jog wheel */
+/* Flash numbers translucent overlay behind control deck */
 .flash-number-bg {
   position: absolute;
-  inset: 76px 0 0 0;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 190px;
+  font-size: 116px;
   font-weight: 800;
   color: var(--accent);
   opacity: 0;
@@ -446,102 +447,111 @@ body,
   font-weight: 800;
 }
 
-/* Rotary Jog Wheel & Inner Tap Button */
-.wheel-stage {
-  flex: 1;
+/* Compact Horizontal BPM Jog-Strip + Tap Row */
+.tempo-strip-row {
   width: 100%;
-  min-height: 0;
-  overflow: hidden;
+  min-width: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  align-items: stretch;
+  gap: 8px;
   position: relative;
   z-index: 2;
-  padding: 4px 0;
 }
 
-.jog-wheel {
-  width: clamp(124px, min(29vh, 44vw), 196px);
-  height: clamp(124px, min(29vh, 44vw), 196px);
-  aspect-ratio: 1 / 1;
-  flex-shrink: 0;
-  border-radius: 50%;
+.jog-strip-recess {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  background: var(--recess-bg);
+  border: 1px solid var(--recess-border);
+  border-radius: 12px;
+  padding: 4px;
+  display: flex;
+}
+
+.jog-strip {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--chassis-border);
   background: var(--wheel-ring);
   box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.16),
-    inset 0 2px 3px rgba(255, 255, 255, 0.55),
-    0 0 0 2px var(--chassis-border);
+    inset 14px 0 18px -10px rgba(0, 0, 0, 0.22),
+    inset -14px 0 18px -10px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
+  overflow: hidden;
+  cursor: ew-resize;
   touch-action: none;
-}
-.jog-wheel:active {
-  cursor: grabbing;
-}
-
-.wheel-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.wheel-rotor {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  will-change: transform;
-}
-
-.wheel-dot {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-primary);
-  box-shadow: 0 0 6px var(--accent-glow);
-}
-
-.tap-ring {
-  width: 57%;
-  height: 57%;
-  border-radius: 50%;
-  background: var(--tap-ring-bg);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: var(--tap-ring-shadow);
-  z-index: 3;
+}
+.jog-strip:active {
+  border-color: var(--accent);
 }
 
-.tap-btn {
-  width: 86%;
-  height: 86%;
-  border-radius: 50%;
+.jog-strip-ticks {
+  position: absolute;
+  inset: 5px 8px;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      var(--wheel-tick-major) 0px,
+      var(--wheel-tick-major) 1.5px,
+      transparent 1.5px,
+      transparent 30px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      var(--wheel-tick) 0px,
+      var(--wheel-tick) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+  background-size: 100% 62%, 100% 38%;
+  background-position: 0px center, 0px center;
+  background-repeat: repeat-x;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+}
+
+.jog-strip-needle {
+  position: relative;
+  width: 3px;
+  height: 76%;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.tap-pill-btn {
+  width: 72px;
+  height: 50px;
+  border-radius: 12px;
   border: 1px solid var(--chassis-border);
   background: var(--btn-bg);
   color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.65);
-  transition: transform 70ms, box-shadow 100ms, color 100ms;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 70ms, box-shadow 100ms, color 100ms, border-color 100ms;
 }
-.tap-btn:hover {
+.tap-pill-btn:hover {
   background: var(--btn-hover);
 }
-.tap-btn:active,
-.tap-btn.tapped {
-  transform: scale(0.95);
+.tap-pill-btn:active,
+.tap-pill-btn.tapped {
+  transform: scale(0.96);
   color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft), inset 0 2px 6px rgba(0, 0, 0, 0.2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), inset 0 2px 5px rgba(0, 0, 0, 0.15);
 }
 
 /* Play / Pause Hardware Pill Bar */

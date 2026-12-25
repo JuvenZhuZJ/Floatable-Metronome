@@ -179,26 +179,11 @@ function getSubdivisionIconSvg(sub: number): string {
   }
 }
 
-function getWheelTicksSvg(): string {
-  const ticks: string[] = [];
-  const count = 72;
-  for (let i = 0; i < count; i++) {
-    const angle = (i * 360) / count;
-    const isMajor = i % 6 === 0;
-    const r1 = isMajor ? 83 : 87;
-    const r2 = 94;
-    const rad = (angle * Math.PI) / 180;
-    const x1 = 98 + r1 * Math.sin(rad);
-    const y1 = 98 - r1 * Math.cos(rad);
-    const x2 = 98 + r2 * Math.sin(rad);
-    const y2 = 98 - r2 * Math.cos(rad);
-    ticks.push(
-      `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${
-        isMajor ? 'var(--wheel-tick-major)' : 'var(--wheel-tick)'
-      }" stroke-width="${isMajor ? 1.5 : 1}" />`
-    );
+function updateStripVisual(offsetPx: number): void {
+  const ticks = document.getElementById('jog-strip-ticks');
+  if (ticks) {
+    ticks.style.backgroundPositionX = `${offsetPx}px`;
   }
-  return `<svg class="wheel-svg" viewBox="0 0 196 196">${ticks.join('')}</svg>`;
 }
 
 function handleBeatVisual(ev: BeatVisualEvent): void {
@@ -824,17 +809,15 @@ function renderApp(): void {
             ${timeSigItems}
           </div>
 
-          <!-- Rotary Jog Wheel + Tap Tempo -->
-          <div class="wheel-stage">
-            <div id="jog-wheel" class="jog-wheel" title="Drag circularly or scroll to change BPM">
-              ${getWheelTicksSvg()}
-              <div id="wheel-rotor" class="wheel-rotor" style="transform: rotate(${wheelAngleDeg}deg)">
-                <div class="wheel-dot"></div>
-              </div>
-              <div class="tap-ring">
-                <button id="tap-btn" class="tap-btn" aria-label="Tap tempo">${t.tap}</button>
+          <!-- Compact Horizontal BPM Jog-Strip + Tap Tempo -->
+          <div class="tempo-strip-row">
+            <div class="jog-strip-recess">
+              <div id="jog-strip" class="jog-strip" title="Drag left/right or scroll to adjust BPM (Shift for fast)">
+                <div id="jog-strip-ticks" class="jog-strip-ticks" style="background-position-x: ${wheelAngleDeg}px"></div>
+                <div class="jog-strip-needle"></div>
               </div>
             </div>
+            <button id="tap-btn" class="tap-pill-btn" aria-label="Tap tempo">${t.tap}</button>
           </div>
         </div>
 
@@ -955,18 +938,17 @@ function bindEvents(): void {
   bindHoldStepper('mini-bpm-dec', -1);
   bindHoldStepper('mini-bpm-inc', 1);
 
-  // Mouse wheel BPM scroll over OLED & Jog Wheel
+  // Mouse wheel BPM scroll over OLED & Horizontal BPM Jog-Strip
   const handleBpmWheel = (e: WheelEvent) => {
     e.preventDefault();
     const step = e.shiftKey ? 10 : 1;
     const dir = e.deltaY < 0 ? 1 : -1;
-    wheelAngleDeg += dir * 6;
-    const rotor = document.getElementById('wheel-rotor');
-    if (rotor) rotor.style.transform = `rotate(${wheelAngleDeg}deg)`;
+    wheelAngleDeg += dir * 8;
+    updateStripVisual(wheelAngleDeg);
     setBpm(state.bpm + dir * step);
   };
   document.getElementById('oled-screen')?.addEventListener('wheel', handleBpmWheel, { passive: false });
-  document.getElementById('jog-wheel')?.addEventListener('wheel', handleBpmWheel, { passive: false });
+  document.getElementById('jog-strip')?.addEventListener('wheel', handleBpmWheel, { passive: false });
   document.getElementById('mini-oled')?.addEventListener('wheel', handleBpmWheel, { passive: false });
 
   // Direct BPM editing
@@ -1001,44 +983,33 @@ function bindEvents(): void {
     bpmInput.addEventListener('blur', commit);
   }
 
-  // Rotary Jog Wheel circular drag
-  const wheelEl = document.getElementById('jog-wheel');
-  if (wheelEl) {
+  // Horizontal BPM Jog-Strip scrubbing
+  const stripEl = document.getElementById('jog-strip');
+  if (stripEl) {
     let dragging = false;
-    let lastAngle = 0;
-    let accumDeg = 0;
+    let lastX = 0;
+    let accumPx = 0;
 
-    const getAngle = (clientX: number, clientY: number) => {
-      const rect = wheelEl.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      return (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI;
-    };
-
-    wheelEl.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement).closest('#tap-btn')) return;
+    stripEl.addEventListener('pointerdown', (e) => {
       dragging = true;
-      lastAngle = getAngle(e.clientX, e.clientY);
-      accumDeg = 0;
-      wheelEl.setPointerCapture(e.pointerId);
+      lastX = e.clientX;
+      accumPx = 0;
+      stripEl.setPointerCapture(e.pointerId);
     });
 
-    wheelEl.addEventListener('pointermove', (e) => {
+    stripEl.addEventListener('pointermove', (e) => {
       if (!dragging) return;
-      const angle = getAngle(e.clientX, e.clientY);
-      let delta = angle - lastAngle;
-      if (delta > 180) delta -= 360;
-      if (delta < -180) delta += 360;
-      lastAngle = angle;
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
 
-      wheelAngleDeg += delta;
-      accumDeg += delta;
-      const rotor = document.getElementById('wheel-rotor');
-      if (rotor) rotor.style.transform = `rotate(${wheelAngleDeg}deg)`;
+      wheelAngleDeg += dx;
+      accumPx += dx;
+      updateStripVisual(wheelAngleDeg);
 
-      const bpmDelta = Math.trunc(accumDeg / 5);
+      const pxPerBpm = e.shiftKey ? 1.5 : 4;
+      const bpmDelta = Math.trunc(accumPx / pxPerBpm);
       if (bpmDelta !== 0) {
-        accumDeg -= bpmDelta * 5;
+        accumPx -= bpmDelta * pxPerBpm;
         setBpm(state.bpm + bpmDelta);
       }
     });
@@ -1046,8 +1017,8 @@ function bindEvents(): void {
     const stopDrag = () => {
       dragging = false;
     };
-    wheelEl.addEventListener('pointerup', stopDrag);
-    wheelEl.addEventListener('pointercancel', stopDrag);
+    stripEl.addEventListener('pointerup', stopDrag);
+    stripEl.addEventListener('pointercancel', stopDrag);
   }
 
   // Tap Tempo
