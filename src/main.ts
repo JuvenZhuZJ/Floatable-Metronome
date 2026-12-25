@@ -1365,6 +1365,10 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 });
 
 window.addEventListener('resize', () => syncGhostButtonRect());
+if (typeof ResizeObserver !== 'undefined') {
+  const ro = new ResizeObserver(() => syncGhostButtonRect());
+  ro.observe(document.documentElement);
+}
 
 async function bootstrap(): Promise<void> {
   applyTheme();

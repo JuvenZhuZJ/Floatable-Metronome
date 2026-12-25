@@ -338,12 +338,13 @@ fn set_click_through(
         let app_handle = app.clone();
         std::thread::spawn(move || {
             use windows_sys::Win32::Foundation::POINT;
+            use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
             use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
             let mut currently_ignoring = true;
 
             loop {
-                std::thread::sleep(std::time::Duration::from_millis(40));
+                std::thread::sleep(std::time::Duration::from_millis(16));
                 let ghost = app_handle.state::<GhostUnlockState>();
                 if !ghost.active.load(Ordering::SeqCst) {
                     if let Some(win) = app_handle.get_webview_window("main") {
@@ -373,11 +374,20 @@ fn set_click_through(
                     continue;
                 }
 
-                if let (Ok(inner_pos), Ok(scale)) = (win.inner_position(), win.scale_factor()) {
-                    let local_x = (pt.x - inner_pos.x) as f64 / scale;
-                    let local_y = (pt.y - inner_pos.y) as f64 / scale;
-                    // 5px forgiving hit margin around the Ghost Unlock button
-                    let pad = 5.0;
+                let Ok(hwnd) = win.hwnd() else {
+                    continue;
+                };
+                let mut client_origin = POINT { x: 0, y: 0 };
+                let client_ok = unsafe { ClientToScreen(hwnd.0 as _, &mut client_origin) != 0 };
+                if !client_ok {
+                    continue;
+                }
+
+                if let Ok(scale) = win.scale_factor() {
+                    let local_x = (pt.x - client_origin.x) as f64 / scale;
+                    let local_y = (pt.y - client_origin.y) as f64 / scale;
+                    // Generous 8px margin so every pixel of the Ghost button is effortlessly clickable
+                    let pad = 8.0;
                     let over_unlock = local_x >= rx - pad
                         && local_x <= rx + rw + pad
                         && local_y >= ry - pad
