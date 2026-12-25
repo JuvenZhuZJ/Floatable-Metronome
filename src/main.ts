@@ -965,8 +965,47 @@ function bindEvents(): void {
     void handleInstallUpdate();
   });
 
-  document.getElementById('btn-ghost')?.addEventListener('click', toggleGhostMode);
-  document.getElementById('mini-btn-ghost')?.addEventListener('click', toggleGhostMode);
+  const bindGhostHandle = (id: string) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    let didDrag = false;
+
+    btn.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !state.clickThrough) return;
+      didDrag = false;
+      const startX = e.screenX;
+      const startY = e.screenY;
+
+      const onMove = (mv: MouseEvent) => {
+        if (Math.hypot(mv.screenX - startX, mv.screenY - startY) >= 4) {
+          didDrag = true;
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          void startNativeDrag();
+        }
+      };
+
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (didDrag) {
+        didDrag = false;
+        return;
+      }
+      toggleGhostMode();
+    });
+  };
+
+  bindGhostHandle('btn-ghost');
+  bindGhostHandle('mini-btn-ghost');
   document.getElementById('btn-pin')?.addEventListener('click', toggleAlwaysOnTop);
   document.getElementById('btn-mini')?.addEventListener('click', () => setWindowMode('mini'));
   document.getElementById('mini-expand-btn')?.addEventListener('click', () => setWindowMode('normal'));

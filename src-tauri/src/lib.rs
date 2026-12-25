@@ -339,6 +339,7 @@ fn set_click_through(
         std::thread::spawn(move || {
             use windows_sys::Win32::Foundation::POINT;
             use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
             use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
             let mut currently_ignoring = true;
@@ -358,6 +359,14 @@ fn set_click_through(
                     ghost.polling.store(false, Ordering::SeqCst);
                     break;
                 };
+
+                // If the user is actively holding the left mouse button down after hovering
+                // over the Ghost button (e.g. dragging the window), keep cursor events enabled
+                // until they release the mouse button so fast drags never drop mid-move.
+                let left_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
+                if !currently_ignoring && left_down {
+                    continue;
+                }
 
                 let (rx, ry, rw, rh) = ghost
                     .rect
@@ -386,7 +395,7 @@ fn set_click_through(
                 if let Ok(scale) = win.scale_factor() {
                     let local_x = (pt.x - client_origin.x) as f64 / scale;
                     let local_y = (pt.y - client_origin.y) as f64 / scale;
-                    // Generous 8px margin so every pixel of the Ghost button is effortlessly clickable
+                    // Generous 8px margin so every pixel of the Ghost button is effortlessly clickable/draggable
                     let pad = 8.0;
                     let over_unlock = local_x >= rx - pad
                         && local_x <= rx + rw + pad

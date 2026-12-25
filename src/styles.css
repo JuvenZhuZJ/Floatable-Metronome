@@ -232,6 +232,17 @@ body,
   background: var(--accent-bright);
   box-shadow: 0 0 8px var(--accent-glow);
 }
+.icon-btn svg {
+  pointer-events: none;
+}
+.app-shell.ghost-mode #btn-ghost,
+.app-shell.ghost-mode #mini-btn-ghost {
+  cursor: grab;
+}
+.app-shell.ghost-mode #btn-ghost:active,
+.app-shell.ghost-mode #mini-btn-ghost:active {
+  cursor: grabbing;
+}
 .icon-btn:hover {
   background: var(--accent-soft);
   color: var(--text-primary);
