@@ -473,28 +473,20 @@ fn set_window_opacity(window: WebviewWindow, opacity: f64) -> Result<(), String>
 
 #[tauri::command]
 fn set_window_mode(window: WebviewWindow, mode: String) -> Result<(), String> {
-    let (logical_w, logical_h, min_w, min_h): (f64, f64, f64, f64) = match mode.as_str() {
-        "mini" => (440.0, 86.0, 340.0, 80.0),
-        "normal" => (440.0, 415.0, 380.0, 315.0),
-        _ => (820.0, 470.0, 720.0, 350.0), // expanded
+    let (logical_w, logical_h): (f64, f64) = match mode.as_str() {
+        "mini" => (420.0, 86.0),
+        "normal" => (420.0, 350.0),
+        _ => (820.0, 350.0), // expanded
     };
 
     let scale = window.scale_factor().unwrap_or(1.0);
     let target_w = (logical_w * scale).round() as u32;
     let target_h = (logical_h * scale).round() as u32;
-    let phys_min_w = (min_w * scale).round() as u32;
-    let phys_min_h = (min_h * scale).round() as u32;
-
-    // Update minimum size first so shrinking into mini mode isn't blocked by normal's min_size
-    let _ = window.set_min_size(Some(PhysicalSize::new(phys_min_w, phys_min_h)));
 
     window
         .set_size(PhysicalSize::new(target_w, target_h))
         .map_err(|e| e.to_string())?;
 
-    // On Windows with decorations:false + resizable:true, SetWindowPos can include
-    // invisible Win32 resize borders in the requested size, shrinking the inner WebView2
-    // client area and clipping the UI. Compensate by the exact deficit if inner_size < target.
     if let Ok(actual) = window.inner_size() {
         let deficit_w = target_w.saturating_sub(actual.width);
         let deficit_h = target_h.saturating_sub(actual.height);
@@ -503,10 +495,6 @@ fn set_window_mode(window: WebviewWindow, mode: String) -> Result<(), String> {
                 target_w + deficit_w,
                 target_h + deficit_h,
             ));
-            let _ = window.set_min_size(Some(PhysicalSize::new(
-                phys_min_w + deficit_w,
-                phys_min_h + deficit_h,
-            )));
         }
     }
 
