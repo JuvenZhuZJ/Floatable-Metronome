@@ -669,16 +669,6 @@ function renderSidebarContent(): string {
         value="${state.opacity}"
         style="--val: ${((state.opacity - 25) / 70) * 100}%"
       />
-      <div class="setting-row">
-        <div>
-          <div class="setting-label">${t.clickThrough}</div>
-          <div class="setting-sublabel">${t.clickThroughHint}</div>
-        </div>
-        <label class="switch">
-          <input id="toggle-ghost" type="checkbox" ${state.clickThrough ? 'checked' : ''} />
-          <span class="switch-slider"></span>
-        </label>
-      </div>
       <div class="setting-label" style="margin-top:4px; font-size:11.5px;">${t.globalHotkeys}</div>
       <div class="hotkey-grid">
         <span>Play / Pause</span><span class="kbd">Ctrl+Alt+Space</span>
@@ -949,6 +939,23 @@ function renderApp(): void {
 
 function bindEvents(): void {
   // Window drag & header actions
+  const appShell = document.getElementById('app-shell');
+  appShell?.addEventListener('mousedown', (e) => {
+    if (!state.clickThrough || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('#btn-ghost, #mini-btn-ghost')) return;
+    const rect = appShell.getBoundingClientRect();
+    const border = 10;
+    const nearEdge =
+      e.clientX - rect.left <= border ||
+      rect.right - e.clientX <= border ||
+      e.clientY - rect.top <= border ||
+      rect.bottom - e.clientY <= border;
+    if (nearEdge) {
+      e.preventDefault();
+      void startNativeDrag();
+    }
+  });
+
   const dragHeader = document.getElementById('drag-header');
   dragHeader?.addEventListener('mousedown', (e) => {
     if ((e.target as HTMLElement).closest('button')) return;
@@ -1270,7 +1277,6 @@ function bindEvents(): void {
 
   // Floating Window Controls
   document.getElementById('toggle-aot')?.addEventListener('change', () => toggleAlwaysOnTop());
-  document.getElementById('toggle-ghost')?.addEventListener('change', () => toggleGhostMode());
   document.getElementById('opacity-slider')?.addEventListener('input', (e) => {
     const rng = e.target as HTMLInputElement;
     const val = Number(rng.value);

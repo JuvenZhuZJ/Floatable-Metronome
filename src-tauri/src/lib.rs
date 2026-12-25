@@ -392,9 +392,12 @@ fn set_click_through(
                     continue;
                 }
 
-                if let Ok(scale) = win.scale_factor() {
+                if let (Ok(scale), Ok(inner_size)) = (win.scale_factor(), win.inner_size()) {
                     let local_x = (pt.x - client_origin.x) as f64 / scale;
                     let local_y = (pt.y - client_origin.y) as f64 / scale;
+                    let win_w = inner_size.width as f64 / scale;
+                    let win_h = inner_size.height as f64 / scale;
+
                     // Generous 8px margin so every pixel of the Ghost button is effortlessly clickable/draggable
                     let pad = 8.0;
                     let over_unlock = local_x >= rx - pad
@@ -402,7 +405,19 @@ fn set_click_through(
                         && local_y >= ry - pad
                         && local_y <= ry + rh + pad;
 
-                    let should_ignore = !over_unlock;
+                    // 10px outer border band around the app is draggable in Ghost Mode
+                    let border = 10.0;
+                    let in_window = local_x >= 0.0
+                        && local_x <= win_w
+                        && local_y >= 0.0
+                        && local_y <= win_h;
+                    let over_border = in_window
+                        && (local_x <= border
+                            || local_x >= win_w - border
+                            || local_y <= border
+                            || local_y >= win_h - border);
+
+                    let should_ignore = !(over_unlock || over_border);
                     if should_ignore != currently_ignoring {
                         let _ = win.set_ignore_cursor_events(should_ignore);
                         currently_ignoring = should_ignore;
