@@ -851,9 +851,6 @@ function renderApp(): void {
           <button class="sidebar-tab-btn ${state.sidebarTab === 'settings' ? 'active' : ''}" data-tab="settings">${t.settings}</button>
           <button class="sidebar-tab-btn ${state.sidebarTab === 'presets' ? 'active' : ''}" data-tab="presets">${t.presets}</button>
           <button class="sidebar-tab-btn ${state.sidebarTab === 'trainer' ? 'active' : ''}" data-tab="trainer">${t.trainer}</button>
-          <button id="btn-collapse-sidebar" class="icon-btn" title="Fold settings panel" aria-label="Fold settings panel" style="flex-shrink:0;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
-          </button>
         </div>
         <div class="sidebar-scroll">
           ${renderSidebarContent()}
@@ -921,9 +918,6 @@ function bindEvents(): void {
   document.getElementById('mini-expand-btn')?.addEventListener('click', () => setWindowMode('normal'));
   document.getElementById('btn-toggle-sidebar')?.addEventListener('click', () => {
     setWindowMode(state.windowMode === 'expanded' ? 'normal' : 'expanded');
-  });
-  document.getElementById('btn-collapse-sidebar')?.addEventListener('click', () => {
-    setWindowMode('normal');
   });
   document.getElementById('btn-tray')?.addEventListener('click', () => void minimizeToTray());
   document.getElementById('btn-close')?.addEventListener('click', () => void closeNativeWindow());
