@@ -190,6 +190,57 @@ function updateStripVisual(offsetPx: number): void {
   }
 }
 
+const PIXEL_FONT_5X5: Record<string, string[]> = {
+  A: ['.XX.', 'X..X', 'XXXX', 'X..X', 'X..X'],
+  B: ['XXX.', 'X..X', 'XXX.', 'X..X', 'XXX.'],
+  E: ['XXXX', 'X...', 'XXX.', 'X...', 'XXXX'],
+  F: ['XXXX', 'X...', 'XXX.', 'X...', 'X...'],
+  L: ['X...', 'X...', 'X...', 'X...', 'XXXX'],
+  M: ['X...X', 'XX.XX', 'X.X.X', 'X...X', 'X...X'],
+  N: ['X..X', 'XX.X', 'X.XX', 'X..X', 'X..X'],
+  O: ['.XX.', 'X..X', 'X..X', 'X..X', '.XX.'],
+  R: ['XXX.', 'X..X', 'XXX.', 'X.X.', 'X..X'],
+  T: ['XXXXX', '..X..', '..X..', '..X..', '..X..'],
+  ' ': ['..', '..', '..', '..', '..'],
+};
+
+function getPixelWordmarkSvg(): string {
+  const words: { text: string; fill: string }[] = [
+    { text: 'FLOATABLE', fill: 'var(--accent)' },
+    { text: ' ', fill: 'none' },
+    { text: 'METRONOME', fill: 'var(--text-secondary)' },
+  ];
+
+  const pitch = 2.2;
+  const dot = 1.65;
+  const rects: string[] = [];
+  let cursorX = 0;
+
+  for (const part of words) {
+    for (const ch of part.text) {
+      const glyph = PIXEL_FONT_5X5[ch];
+      if (!glyph) continue;
+      const w = glyph[0].length;
+      for (let row = 0; row < glyph.length; row++) {
+        for (let col = 0; col < w; col++) {
+          if (glyph[row][col] === 'X') {
+            const x = ((cursorX + col) * pitch).toFixed(2);
+            const y = (row * pitch).toFixed(2);
+            rects.push(
+              `<rect x="${x}" y="${y}" width="${dot}" height="${dot}" rx="0.35" fill="${part.fill}"/>`
+            );
+          }
+        }
+      }
+      cursorX += w + 1;
+    }
+  }
+
+  const totalW = Math.max(1, (cursorX - 1) * pitch);
+  const totalH = 5 * pitch;
+  return `<svg class="brand-pixel-svg" viewBox="0 0 ${totalW.toFixed(1)} ${totalH.toFixed(1)}" role="img" aria-label="Floatable Metronome">${rects.join('')}</svg>`;
+}
+
 function handleBeatVisual(ev: BeatVisualEvent): void {
   if (ev.subIndex !== 0) return;
 
@@ -752,7 +803,7 @@ function renderApp(): void {
       <section class="metronome-column" aria-label="Metronome">
         <header class="hardware-header" id="drag-header" data-tauri-drag-region>
           <div class="brand-group">
-            <span class="brand-name">${t.appTitle}</span>
+            ${getPixelWordmarkSvg()}
           </div>
           <div class="window-actions">
             ${
@@ -979,47 +1030,14 @@ function bindEvents(): void {
     void handleInstallUpdate();
   });
 
-  const bindGhostHandle = (id: string) => {
-    const btn = document.getElementById(id);
-    if (!btn) return;
-    let didDrag = false;
-
-    btn.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !state.clickThrough) return;
-      didDrag = false;
-      const startX = e.screenX;
-      const startY = e.screenY;
-
-      const onMove = (mv: MouseEvent) => {
-        if (Math.hypot(mv.screenX - startX, mv.screenY - startY) >= 4) {
-          didDrag = true;
-          window.removeEventListener('mousemove', onMove);
-          window.removeEventListener('mouseup', onUp);
-          void startNativeDrag();
-        }
-      };
-
-      const onUp = () => {
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
-      };
-
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
-    });
-
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (didDrag) {
-        didDrag = false;
-        return;
-      }
-      toggleGhostMode();
-    });
-  };
-
-  bindGhostHandle('btn-ghost');
-  bindGhostHandle('mini-btn-ghost');
+  document.getElementById('btn-ghost')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleGhostMode();
+  });
+  document.getElementById('mini-btn-ghost')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleGhostMode();
+  });
   document.getElementById('btn-pin')?.addEventListener('click', toggleAlwaysOnTop);
   document.getElementById('btn-mini')?.addEventListener('click', () => setWindowMode('mini'));
   document.getElementById('mini-expand-btn')?.addEventListener('click', () => setWindowMode('normal'));
