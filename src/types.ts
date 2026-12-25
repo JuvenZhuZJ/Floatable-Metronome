@@ -191,7 +191,7 @@ export const DEFAULT_STATE: MetronomeState = {
   theme: 'system',
   language: 'en',
   alwaysOnTop: true,
-  opacity: 100,
+  opacity: 65,
   clickThrough: false,
   windowMode: 'expanded',
   sidebarTab: 'settings',

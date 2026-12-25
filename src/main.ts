@@ -58,6 +58,9 @@ function loadState(): MetronomeState {
     if (merged.accents.length !== merged.beats) {
       merged.accents = createDefaultAccents(merged.beats);
     }
+    if (merged.opacity >= 100) {
+      merged.opacity = 65;
+    }
     return merged;
   } catch {
     return structuredClone(DEFAULT_STATE);
@@ -379,14 +382,17 @@ function toggleGhostMode(): void {
   void setNativeClickThrough(state.clickThrough);
 }
 
-function setOpacity(val: number): void {
-  state.opacity = Math.min(100, Math.max(30, Math.round(val)));
-  saveState();
-  void setNativeOpacity(state.opacity);
+function applyGhostOpacityDom(): void {
   const shell = document.getElementById('app-shell');
-  if (shell && !isTauriRuntime()) {
-    shell.style.opacity = String(state.opacity / 100);
+  if (shell) {
+    shell.style.opacity = state.clickThrough ? String(state.opacity / 100) : '1';
   }
+}
+
+function setOpacity(val: number): void {
+  state.opacity = Math.min(95, Math.max(25, Math.round(val)));
+  saveState();
+  applyGhostOpacityDom();
   const label = document.getElementById('opacity-value-label');
   if (label) label.textContent = `${state.opacity}%`;
 }
@@ -651,17 +657,17 @@ function renderSidebarContent(): string {
         </label>
       </div>
       <div class="setting-row">
-        <span class="setting-label">${t.opacity}</span>
+        <span class="setting-label">${t.opacity} (Ghost)</span>
         <span class="setting-sublabel" id="opacity-value-label">${state.opacity}%</span>
       </div>
       <input
         id="opacity-slider"
         class="teal-range"
         type="range"
-        min="30"
-        max="100"
+        min="25"
+        max="95"
         value="${state.opacity}"
-        style="--val: ${((state.opacity - 30) / 70) * 100}%"
+        style="--val: ${((state.opacity - 25) / 70) * 100}%"
       />
       <div class="setting-row">
         <div>
@@ -721,7 +727,7 @@ function renderApp(): void {
   const prevSidebarScrollTop = root.querySelector('.sidebar-scroll')?.scrollTop ?? 0;
 
   const t = getTranslations(state.language);
-  const shellOpacityStyle = !isTauriRuntime() ? `style="opacity:${state.opacity / 100}"` : '';
+  const shellOpacityStyle = `style="opacity:${state.clickThrough ? state.opacity / 100 : 1}"`;
 
   const subdivisionItems = [1, 2, 3, 4, 5, 6, 7]
     .map((n) => {
@@ -1229,7 +1235,7 @@ function bindEvents(): void {
   document.getElementById('opacity-slider')?.addEventListener('input', (e) => {
     const rng = e.target as HTMLInputElement;
     const val = Number(rng.value);
-    rng.style.setProperty('--val', `${((val - 30) / 70) * 100}%`);
+    rng.style.setProperty('--val', `${((val - 25) / 70) * 100}%`);
     setOpacity(val);
   });
 
@@ -1389,9 +1395,11 @@ async function bootstrap(): Promise<void> {
 
   // Sync initial floating window state with Tauri native backend
   await setNativeAlwaysOnTop(state.alwaysOnTop);
-  await setNativeOpacity(state.opacity);
-  await setNativeClickThrough(state.clickThrough);
   await setNativeWindowMode(state.windowMode);
+  if (state.clickThrough) {
+    syncGhostButtonRect();
+    await setNativeClickThrough(true);
+  }
 
   // Register global hotkey & system tray event listeners from Rust
   await registerNativeListeners({
