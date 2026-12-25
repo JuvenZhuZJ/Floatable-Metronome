@@ -475,8 +475,8 @@ fn set_window_opacity(window: WebviewWindow, opacity: f64) -> Result<(), String>
 fn set_window_mode(window: WebviewWindow, mode: String) -> Result<(), String> {
     let (logical_w, logical_h, min_w, min_h): (f64, f64, f64, f64) = match mode.as_str() {
         "mini" => (440.0, 86.0, 340.0, 80.0),
-        "normal" => (440.0, 375.0, 380.0, 345.0),
-        _ => (820.0, 470.0, 720.0, 390.0), // expanded
+        "normal" => (440.0, 415.0, 380.0, 315.0),
+        _ => (820.0, 470.0, 720.0, 350.0), // expanded
     };
 
     let scale = window.scale_factor().unwrap_or(1.0);
