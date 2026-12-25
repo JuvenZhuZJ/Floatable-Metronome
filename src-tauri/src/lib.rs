@@ -324,9 +324,9 @@ fn set_window_opacity(window: WebviewWindow, opacity: f64) -> Result<(), String>
 #[tauri::command]
 fn set_window_mode(window: WebviewWindow, mode: String) -> Result<(), String> {
     let (logical_w, logical_h): (f64, f64) = match mode.as_str() {
-        "mini" => (440.0, 114.0),
-        "normal" => (440.0, 630.0),
-        _ => (820.0, 630.0), // expanded
+        "mini" => (440.0, 86.0),
+        "normal" => (440.0, 575.0),
+        _ => (820.0, 575.0), // expanded
     };
 
     let scale = window.scale_factor().unwrap_or(1.0);

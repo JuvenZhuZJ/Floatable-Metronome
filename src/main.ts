@@ -746,13 +746,6 @@ function renderApp(): void {
       <section class="metronome-column" aria-label="Metronome">
         <header class="hardware-header" id="drag-header" data-tauri-drag-region>
           <div class="brand-group">
-            <svg class="brand-wave" viewBox="0 0 24 20" fill="none" aria-hidden="true">
-              <rect x="1" y="1" width="22" height="18" rx="4.5" fill="var(--recess-bg)" stroke="var(--chassis-border)" stroke-width="1"/>
-              <rect x="3.5" y="4" width="3.2" height="12" rx="1" fill="var(--accent-bright)"/>
-              <rect x="8.1" y="12" width="3.2" height="4" rx="1" fill="var(--dot-lit)" opacity="0.85"/>
-              <rect x="12.7" y="8" width="3.2" height="8" rx="1" fill="var(--accent)" opacity="0.9"/>
-              <rect x="17.3" y="12" width="3.2" height="4" rx="1" fill="var(--dot-lit)" opacity="0.85"/>
-            </svg>
             <span class="brand-name">${t.appTitle}</span>
           </div>
           <div class="window-actions">
@@ -760,7 +753,7 @@ function renderApp(): void {
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
             </button>
             <button id="btn-mini" class="icon-btn" title="${t.miniMode} (Ctrl+Alt+M)">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M12 4v6m-3-3 3 3 3-3"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><rect x="11.5" y="12.5" width="7.5" height="5" rx="1.2" fill="currentColor" stroke="none"/></svg>
             </button>
             <button id="btn-toggle-sidebar" class="icon-btn ${state.windowMode === 'expanded' ? 'active' : ''}" title="${
     state.windowMode === 'expanded' ? 'Collapse settings panel' : t.settings
