@@ -255,6 +255,7 @@ async fn install_update(
                    copy /Y \"{src}\" \"{dst}\" > nul 2>&1 && goto :relaunch\r\n\
                  )\r\n\
                  :relaunch\r\n\
+                 ie4uinit.exe -show > nul 2>&1\r\n\
                  start \"\" \"{dst}\"\r\n\
                  del /F /Q \"{src}\" > nul 2>&1\r\n\
                  del /F /Q \"%~f0\" > nul 2>&1\r\n",
