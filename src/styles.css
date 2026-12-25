@@ -451,17 +451,20 @@ body,
   flex: 1;
   width: 100%;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   z-index: 2;
-  padding: 6px 0;
+  padding: 4px 0;
 }
 
 .jog-wheel {
-  width: clamp(148px, 31vh, 196px);
-  height: clamp(148px, 31vh, 196px);
+  width: clamp(124px, min(29vh, 44vw), 196px);
+  height: clamp(124px, min(29vh, 44vw), 196px);
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
   border-radius: 50%;
   background: var(--wheel-ring);
   box-shadow:
