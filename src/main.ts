@@ -682,13 +682,6 @@ function renderSidebarContent(): string {
           <div class="setting-sublabel">${escapeHtml(updateMessage || `Current version: v${appVersion}`)}</div>
         </div>
       </div>
-      <input
-        id="gh-token-input"
-        class="styled-input"
-        type="password"
-        placeholder="GitHub token (optional, only for private repo)"
-        value="${escapeHtml(githubToken)}"
-      />
       <div style="display:flex; gap:6px;">
         <button id="btn-check-update" class="mini-action-btn" style="flex:1; padding:7px 10px;" ${updateBusy ? 'disabled' : ''}>
           ${updateBusy ? 'Working...' : 'Check for Updates'}
@@ -716,6 +709,8 @@ function escapeHtml(str: string): string {
 function renderApp(): void {
   const root = document.getElementById('app');
   if (!root) return;
+
+  const prevSidebarScrollTop = root.querySelector('.sidebar-scroll')?.scrollTop ?? 0;
 
   const t = getTranslations(state.language);
   const shellOpacityStyle = !isTauriRuntime() ? `style="opacity:${state.opacity / 100}"` : '';
@@ -912,6 +907,11 @@ function renderApp(): void {
     </div>
   `;
 
+  const nextSidebarScroll = root.querySelector('.sidebar-scroll');
+  if (nextSidebarScroll && prevSidebarScrollTop > 0) {
+    nextSidebarScroll.scrollTop = prevSidebarScrollTop;
+  }
+
   bindEvents();
 }
 
@@ -926,18 +926,6 @@ function bindEvents(): void {
     void startNativeDrag();
   });
 
-  document.getElementById('gh-token-input')?.addEventListener('input', (e) => {
-    githubToken = (e.target as HTMLInputElement).value.trim();
-    try {
-      if (githubToken) {
-        localStorage.setItem(GH_TOKEN_STORAGE_KEY, githubToken);
-      } else {
-        localStorage.removeItem(GH_TOKEN_STORAGE_KEY);
-      }
-    } catch {
-      // ignore
-    }
-  });
   document.getElementById('btn-check-update')?.addEventListener('click', () => {
     void handleCheckUpdate(false);
   });
