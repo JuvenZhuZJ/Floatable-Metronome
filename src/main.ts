@@ -48,6 +48,10 @@ function loadState(): MetronomeState {
         ...DEFAULT_STATE.speedTrainer,
         ...(parsed.speedTrainer ?? {}),
       },
+      mutedBars: {
+        ...DEFAULT_STATE.mutedBars,
+        ...(parsed.mutedBars ?? {}),
+      },
       accentChannels: parsed.accentChannels?.length === 3
         ? parsed.accentChannels
         : structuredClone(DEFAULT_STATE.accentChannels),
@@ -253,9 +257,15 @@ function handleBeatVisual(ev: BeatVisualEvent): void {
     const t = getTranslations(state.language);
     if (ev.isCountIn) {
       badgeEl.textContent = `${t.countInBadge} ${ev.beatIndex + 1}`;
+      badgeEl.style.background = 'var(--accent)';
+      badgeEl.style.display = 'inline-block';
+    } else if (ev.mutedBarProgress) {
+      badgeEl.textContent = ev.mutedBarProgress;
+      badgeEl.style.background = ev.isMutedBar ? '#f59e0b' : 'var(--accent)';
       badgeEl.style.display = 'inline-block';
     } else if (state.speedTrainer.enabled) {
       badgeEl.textContent = `${t.barLabel} ${ev.barNumber} → ${state.speedTrainer.targetBpm}`;
+      badgeEl.style.background = 'var(--accent)';
       badgeEl.style.display = 'inline-block';
     } else {
       badgeEl.style.display = 'none';
@@ -531,7 +541,42 @@ function renderSidebarContent(): string {
 
   if (state.sidebarTab === 'trainer') {
     const tr = state.speedTrainer;
+    const mb = state.mutedBars;
     return `
+      <div class="setting-card">
+        <div class="setting-row">
+          <div>
+            <div class="setting-label" style="color:var(--accent); font-weight:700;">Muted-Bars Pocket Trainer</div>
+            <div class="setting-sublabel">Play N bars, mute M bars to test internal time</div>
+          </div>
+          <label class="switch">
+            <input id="toggle-muted-bars" type="checkbox" ${mb.enabled ? 'checked' : ''} />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="denom-pills" style="border-bottom:none; padding:2px 0 0; margin-bottom:0;">
+          ${([
+            [2, 2],
+            [3, 1],
+            [4, 2],
+            [4, 4],
+          ] as const)
+            .map(
+              ([p, m]) =>
+                `<button class="denom-pill ${mb.playBars === p && mb.muteBars === m ? 'selected' : ''}" data-muted-preset="${p},${m}">${p} / ${m}</button>`
+            )
+            .join('')}
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Play bars</span>
+          <input id="muted-play-bars" class="styled-input" style="width:82px;" type="number" min="1" max="32" value="${mb.playBars}" />
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Mute bars</span>
+          <input id="muted-mute-bars" class="styled-input" style="width:82px;" type="number" min="1" max="32" value="${mb.muteBars}" />
+        </div>
+      </div>
+
       <div class="setting-card">
         <div class="setting-row">
           <div>
@@ -543,30 +588,27 @@ function renderSidebarContent(): string {
             <span class="switch-slider"></span>
           </label>
         </div>
-      </div>
-
-      <div class="setting-card">
         <div class="setting-row">
           <span class="setting-label">${t.startBpm}</span>
-          <input id="trainer-start-bpm" class="styled-input" style="width:92px;" type="number" min="1" max="800" value="${tr.startBpm}" />
+          <input id="trainer-start-bpm" class="styled-input" style="width:82px;" type="number" min="1" max="800" value="${tr.startBpm}" />
         </div>
         <div class="setting-row">
           <span class="setting-label">${t.targetBpm}</span>
-          <input id="trainer-target-bpm" class="styled-input" style="width:92px;" type="number" min="1" max="800" value="${tr.targetBpm}" />
+          <input id="trainer-target-bpm" class="styled-input" style="width:82px;" type="number" min="1" max="800" value="${tr.targetBpm}" />
         </div>
         <div class="setting-row">
           <span class="setting-label">${t.stepBpm}</span>
-          <input id="trainer-step-bpm" class="styled-input" style="width:92px;" type="number" min="1" max="50" value="${tr.stepBpm}" />
+          <input id="trainer-step-bpm" class="styled-input" style="width:82px;" type="number" min="1" max="50" value="${tr.stepBpm}" />
         </div>
         <div class="setting-row">
           <span class="setting-label">${t.everyBars}</span>
-          <input id="trainer-every-bars" class="styled-input" style="width:92px;" type="number" min="1" max="64" value="${tr.everyBars}" />
+          <input id="trainer-every-bars" class="styled-input" style="width:82px;" type="number" min="1" max="64" value="${tr.everyBars}" />
         </div>
       </div>
 
       <div class="setting-card">
         <div class="setting-row">
-          <span class="setting-label">${t.swing} (÷2 / ÷4)</span>
+          <span class="setting-label">${t.swing} (÷2 / ÷4 / Ride)</span>
           <span class="setting-sublabel" id="swing-val-label">${state.swing}%</span>
         </div>
         <input
@@ -780,7 +822,7 @@ function renderApp(): void {
   const subdivisionItems = [1, 2, 3, 4, 5, 6, 7]
     .map((n) => {
       const label = n === 1 ? t.noSubdivision : `${t.divideBy} ${n}`;
-      return `<button class="popover-item ${state.subdivision === n ? 'selected' : ''}" data-pick-sub="${n}">
+      return `<button class="popover-item ${!state.jazzRide && state.subdivision === n ? 'selected' : ''}" data-pick-sub="${n}">
         <span>${label}</span>
         <span>${n === 1 ? '♩' : `÷${n}`}</span>
       </button>`;
@@ -848,8 +890,14 @@ function renderApp(): void {
           <!-- Top OLED Deck -->
           <div class="oled-row">
             <button id="btn-subdivision" class="deck-square-btn" aria-label="Change subdivision">
-              ${getSubdivisionIconSvg(state.subdivision)}
-              ${state.swing > 50 ? `<span class="sub-badge">SW ${state.swing}%</span>` : ''}
+              ${getSubdivisionIconSvg(state.jazzRide ? 2 : state.subdivision)}
+              ${
+                state.jazzRide
+                  ? `<span class="sub-badge">RIDE ${state.swing}%</span>`
+                  : state.swing > 50
+                  ? `<span class="sub-badge">SW ${state.swing}%</span>`
+                  : ''
+              }
             </button>
 
             <div class="oled-screen" id="oled-screen" title="Scroll mouse wheel to adjust BPM (Shift+wheel ±10)">
@@ -864,10 +912,12 @@ function renderApp(): void {
                 <div class="oled-subrow">
                   <span>${t.bpm}</span>
                   <span id="oled-status-badge" class="oled-badge" style="display:${
-                    state.speedTrainer.enabled || isCountInActive ? 'inline-block' : 'none'
+                    state.speedTrainer.enabled || state.mutedBars.enabled || isCountInActive ? 'inline-block' : 'none'
                   };">${
                     isCountInActive
                       ? t.countInBadge
+                      : state.mutedBars.enabled
+                      ? `MUTE ${state.mutedBars.playBars}/${state.mutedBars.muteBars}`
                       : `${t.barLabel} ${currentBarNumber} → ${state.speedTrainer.targetBpm}`
                   }</span>
                 </div>
@@ -880,10 +930,52 @@ function renderApp(): void {
             </button>
           </div>
 
-          <!-- Subdivision Popover -->
+          <!-- Subdivision & Swing Popover -->
           <div id="popover-subdivision" class="popover-menu left ${activePopover === 'subdivision' ? 'open' : ''}">
             <div class="popover-section-title">Subdivision</div>
+            <button class="popover-item ${state.jazzRide ? 'selected' : ''}" data-pick-jazz-ride="1">
+              <span>Jazz Ride</span>
+              <span style="font-size:11px; opacity:0.85;">1 · 2a · 3 · 4a</span>
+            </button>
             ${subdivisionItems}
+            <div class="popover-section-title" style="display:flex; justify-content:space-between; border-top:1px solid var(--card-border); margin-top:4px; padding-top:8px;">
+              <span>${t.swing}</span>
+              <span id="pop-swing-val">${state.swing}%</span>
+            </div>
+            <div class="denom-pills" style="border-bottom:none; padding-bottom:4px; margin-bottom:2px;">
+              ${([50, 58, 66, 72] as const)
+                .map(
+                  (sw) =>
+                    `<button class="denom-pill ${state.swing === sw ? 'selected' : ''}" data-pick-swing="${sw}">${sw}%</button>`
+                )
+                .join('')}
+            </div>
+            <div style="padding:2px 6px 6px;">
+              <input
+                id="pop-swing-slider"
+                class="teal-range"
+                style="width:100%; height:16px; --val: ${((state.swing - 50) / 25) * 100}%"
+                type="range"
+                min="50"
+                max="75"
+                value="${state.swing}"
+              />
+            </div>
+            <div class="popover-section-title" style="display:flex; justify-content:space-between;">
+              <span>Off-beat vol</span>
+              <span id="pop-offbeat-val">${state.offbeatVolume}%</span>
+            </div>
+            <div style="padding:2px 6px 6px;">
+              <input
+                id="pop-offbeat-slider"
+                class="teal-range"
+                style="width:100%; height:16px; --val: ${state.offbeatVolume}%"
+                type="range"
+                min="0"
+                max="100"
+                value="${state.offbeatVolume}"
+              />
+            </div>
           </div>
 
           <!-- Time Signature Popover -->
@@ -1159,13 +1251,65 @@ function bindEvents(): void {
     renderApp();
   });
 
-  document.querySelectorAll<HTMLElement>('[data-pick-sub]').forEach((btn) => {
+  document.querySelectorAll<HTMLElement>('[data-pick-jazz-ride]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.subdivision = Number(btn.dataset.pickSub) || 1;
-      activePopover = null;
+      state.jazzRide = true;
+      state.subdivision = 2;
+      if (state.swing <= 50) {
+        state.swing = 66;
+      }
       saveState();
       renderApp();
     });
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-pick-sub]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.jazzRide = false;
+      state.subdivision = Number(btn.dataset.pickSub) || 1;
+      saveState();
+      renderApp();
+    });
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-pick-swing]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sw = Number(btn.dataset.pickSwing) || 50;
+      state.swing = sw;
+      if (sw > 50 && !state.jazzRide && state.subdivision === 1) {
+        state.subdivision = 2;
+      }
+      saveState();
+      renderApp();
+    });
+  });
+
+  document.getElementById('pop-swing-slider')?.addEventListener('input', (e) => {
+    const rng = e.target as HTMLInputElement;
+    const sw = Number(rng.value);
+    state.swing = sw;
+    if (sw > 50 && !state.jazzRide && state.subdivision === 1) {
+      state.subdivision = 2;
+    }
+    rng.style.setProperty('--val', `${((sw - 50) / 25) * 100}%`);
+    const lbl = document.getElementById('pop-swing-val');
+    if (lbl) lbl.textContent = `${sw}%`;
+    const subBadge = document.querySelector('#btn-subdivision .sub-badge');
+    if (subBadge) {
+      subBadge.textContent = state.jazzRide ? `RIDE ${sw}%` : `SW ${sw}%`;
+    }
+    saveState();
+  });
+  document.getElementById('pop-swing-slider')?.addEventListener('change', () => renderApp());
+
+  document.getElementById('pop-offbeat-slider')?.addEventListener('input', (e) => {
+    const rng = e.target as HTMLInputElement;
+    const vol = Number(rng.value);
+    state.offbeatVolume = vol;
+    rng.style.setProperty('--val', `${vol}%`);
+    const lbl = document.getElementById('pop-offbeat-val');
+    if (lbl) lbl.textContent = `${vol}%`;
+    saveState();
   });
 
   document.querySelectorAll<HTMLElement>('[data-pick-beats]').forEach((btn) => {
@@ -1320,6 +1464,7 @@ function bindEvents(): void {
       beats: state.beats,
       denominator: state.denominator,
       subdivision: state.subdivision,
+      jazzRide: state.jazzRide,
       swing: state.swing,
       accents: [...state.accents],
     };
@@ -1336,6 +1481,7 @@ function bindEvents(): void {
       state.beats = found.beats;
       state.denominator = found.denominator;
       state.subdivision = found.subdivision;
+      state.jazzRide = Boolean(found.jazzRide);
       state.swing = found.swing;
       state.accents = [...found.accents];
       saveState();
@@ -1349,6 +1495,33 @@ function bindEvents(): void {
       saveState();
       renderApp();
     });
+  });
+
+  // Muted-Bars Pocket Trainer
+  document.getElementById('toggle-muted-bars')?.addEventListener('change', (e) => {
+    state.mutedBars.enabled = (e.target as HTMLInputElement).checked;
+    saveState();
+    renderApp();
+  });
+  document.querySelectorAll<HTMLElement>('[data-muted-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [p, m] = (btn.dataset.mutedPreset || '2,2').split(',').map(Number);
+      state.mutedBars.playBars = Math.max(1, p || 2);
+      state.mutedBars.muteBars = Math.max(1, m || 2);
+      state.mutedBars.enabled = true;
+      saveState();
+      renderApp();
+    });
+  });
+  document.getElementById('muted-play-bars')?.addEventListener('change', (e) => {
+    state.mutedBars.playBars = Math.max(1, Math.min(32, Number((e.target as HTMLInputElement).value) || 1));
+    saveState();
+    renderApp();
+  });
+  document.getElementById('muted-mute-bars')?.addEventListener('change', (e) => {
+    state.mutedBars.muteBars = Math.max(1, Math.min(32, Number((e.target as HTMLInputElement).value) || 1));
+    saveState();
+    renderApp();
   });
 
   // Speed Trainer & Swing Tab

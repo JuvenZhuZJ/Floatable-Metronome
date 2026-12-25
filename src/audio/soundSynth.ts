@@ -63,7 +63,7 @@ export class SoundSynthesizer {
   ): void {
     if (volume <= 0.001 || accent === 0) return;
 
-    const gainScale = isSubdivision ? volume * 0.45 : volume;
+    const gainScale = volume;
     const pitch = this.getPitchRatio(accent, isSubdivision);
 
     if (sound === 'custom') {

@@ -105,6 +105,12 @@ export interface SpeedTrainerConfig {
   everyBars: number;
 }
 
+export interface MutedBarsConfig {
+  enabled: boolean;
+  playBars: number;
+  muteBars: number;
+}
+
 export interface PresetItem {
   id: string;
   name: string;
@@ -112,6 +118,7 @@ export interface PresetItem {
   beats: number;
   denominator: 2 | 4 | 8 | 16;
   subdivision: number; // 1..7
+  jazzRide?: boolean;
   swing: number; // 50..75
   accents: AccentLevel[];
 }
@@ -121,7 +128,9 @@ export interface MetronomeState {
   beats: number; // 1..18
   denominator: 2 | 4 | 8 | 16; // default 4
   subdivision: number; // 1..7 (1 = no subdivision)
+  jazzRide: boolean; // Spang-a-lang skip-beat (1, 2-a, 3, 4-a)
   swing: number; // 50..75 (50 = straight)
+  offbeatVolume: number; // 0..100
   accents: AccentLevel[];
   accentChannels: [AccentChannelConfig, AccentChannelConfig, AccentChannelConfig]; // index 0=Accent 1 (Low), 1=Accent 2 (Med), 2=Accent 3 (High)
   startCountIn: boolean;
@@ -132,11 +141,12 @@ export interface MetronomeState {
   theme: ThemeMode;
   language: LanguageCode;
   alwaysOnTop: boolean;
-  opacity: number; // 30..100
+  opacity: number; // 25..95 (applied in Ghost Mode)
   clickThrough: boolean;
   windowMode: WindowMode;
   sidebarTab: 'settings' | 'presets' | 'trainer';
   speedTrainer: SpeedTrainerConfig;
+  mutedBars: MutedBarsConfig;
   presets: PresetItem[];
 }
 
@@ -176,7 +186,9 @@ export const DEFAULT_STATE: MetronomeState = {
   beats: 4,
   denominator: 4,
   subdivision: 1,
+  jazzRide: false,
   swing: 50,
+  offbeatVolume: 65,
   accents: [3, 1, 1, 1],
   accentChannels: [
     { sound: 'woodblock', volume: 50 },
@@ -201,6 +213,11 @@ export const DEFAULT_STATE: MetronomeState = {
     targetBpm: 140,
     stepBpm: 5,
     everyBars: 4,
+  },
+  mutedBars: {
+    enabled: false,
+    playBars: 2,
+    muteBars: 2,
   },
   presets: [
     {

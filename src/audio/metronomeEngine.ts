@@ -6,6 +6,8 @@ export interface BeatVisualEvent {
   subIndex: number; // 0..subdivision-1
   accent: AccentLevel;
   isCountIn: boolean;
+  isMutedBar: boolean;
+  mutedBarProgress?: string;
   barNumber: number;
   scheduledTime: number;
   beatDuration: number;
@@ -190,12 +192,17 @@ export class MetronomeEngine {
     return (60 / clampBpm(state.bpm)) * denomFactor;
   }
 
+  private getEffectiveSubdivision(state: MetronomeState): number {
+    if (state.jazzRide) return 2;
+    return Math.max(1, Math.min(7, state.subdivision));
+  }
+
   private getSubdivisionStepDuration(state: MetronomeState, subIndex: number): number {
     const beatDur = this.getBeatDurationSec(state);
-    const sub = Math.max(1, Math.min(7, state.subdivision));
+    const sub = this.getEffectiveSubdivision(state);
     if (sub === 1) return beatDur;
 
-    // Apply swing ratio (50%..75%) for even subdivisions (2 or 4)
+    // Apply swing ratio (50%..75%) for even subdivisions (2 or 4) and Jazz Ride
     if ((sub === 2 || sub === 4) && state.swing > 50) {
       const pairDur = beatDur / (sub / 2);
       const swingFrac = Math.min(0.75, Math.max(0.5, state.swing / 100));
@@ -221,6 +228,21 @@ export class MetronomeEngine {
     const isMainBeat = subIdx === 0;
     const beatDur = this.getBeatDurationSec(state);
 
+    // Muted-Bars Pocket Trainer check
+    let isMutedBar = false;
+    let mutedBarProgress: string | undefined;
+    if (!this.isInCountIn && state.mutedBars.enabled) {
+      const playBars = Math.max(1, state.mutedBars.playBars);
+      const muteBars = Math.max(1, state.mutedBars.muteBars);
+      const cyclePos = this.barCount % (playBars + muteBars);
+      if (cyclePos >= playBars) {
+        isMutedBar = true;
+        mutedBarProgress = `MUTE ${cyclePos - playBars + 1}/${muteBars}`;
+      } else {
+        mutedBarProgress = `PLAY ${cyclePos + 1}/${playBars}`;
+      }
+    }
+
     // Determine accent level
     let accent: AccentLevel;
     if (this.isInCountIn) {
@@ -235,35 +257,41 @@ export class MetronomeEngine {
       this.lastBeatAbsoluteIndex += 1;
     }
 
-    // Play audio
-    if (isMainBeat) {
-      if (accent > 0) {
-        const chIdx = (accent - 1) as 0 | 1 | 2;
-        const ch = state.accentChannels[chIdx];
-        this.synth.playSound(
-          this.ctx,
-          ch.sound,
-          time,
-          ch.volume / 100,
-          accent,
-          beatIdx + 1,
-          false,
-          chIdx
-        );
+    // Play audio (suppressed during Muted-Bars silent bars)
+    if (!isMutedBar) {
+      if (isMainBeat) {
+        if (accent > 0) {
+          const chIdx = (accent - 1) as 0 | 1 | 2;
+          const ch = state.accentChannels[chIdx];
+          this.synth.playSound(
+            this.ctx,
+            ch.sound,
+            time,
+            ch.volume / 100,
+            accent,
+            beatIdx + 1,
+            false,
+            chIdx
+          );
+        }
+      } else if (!this.isInCountIn) {
+        // Jazz Ride (spang-a-lang): only play swung skip-beat on beats 2, 4, 6...
+        const shouldPlaySub = state.jazzRide ? beatIdx % 2 === 1 : accent > 0;
+        if (shouldPlaySub && state.offbeatVolume > 0) {
+          const ch = state.accentChannels[0];
+          const offbeatGain = (ch.volume / 100) * (state.offbeatVolume / 100);
+          this.synth.playSound(
+            this.ctx,
+            ch.sound,
+            time,
+            offbeatGain,
+            1,
+            beatIdx + 1,
+            true,
+            0
+          );
+        }
       }
-    } else if (!this.isInCountIn && accent > 0) {
-      // Subtle subdivision click using Accent 1 channel sound
-      const ch = state.accentChannels[0];
-      this.synth.playSound(
-        this.ctx,
-        ch.sound,
-        time,
-        ch.volume / 100,
-        1,
-        beatIdx + 1,
-        true,
-        0
-      );
     }
 
     // Schedule visual callback closely aligned to audio time
@@ -273,6 +301,8 @@ export class MetronomeEngine {
       subIndex: subIdx,
       accent,
       isCountIn: this.isInCountIn,
+      isMutedBar,
+      mutedBarProgress,
       barNumber: this.barCount + 1,
       scheduledTime: time,
       beatDuration: beatDur,
@@ -287,7 +317,7 @@ export class MetronomeEngine {
 
   private advanceStep(): void {
     const state = this.getState();
-    const sub = this.isInCountIn ? 1 : Math.max(1, Math.min(7, state.subdivision));
+    const sub = this.isInCountIn ? 1 : this.getEffectiveSubdivision(state);
     const stepDur = this.isInCountIn
       ? this.getBeatDurationSec(state)
       : this.getSubdivisionStepDuration(state, this.currentSub);
