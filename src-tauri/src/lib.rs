@@ -237,9 +237,6 @@ async fn install_update(
 
     let temp_dir = std::env::temp_dir().join("floatable-metronome-update");
     std::fs::create_dir_all(&temp_dir).map_err(|e| format!("Failed creating temp dir: {e}"))?;
-    let downloaded_path = temp_dir.join(&asset_name);
-    std::fs::write(&downloaded_path, &bytes)
-        .map_err(|e| format!("Failed saving update file: {e}"))?;
 
     let _ = app.emit(
         "update-status",
@@ -258,28 +255,41 @@ async fn install_update(
         let lower_name = asset_name.to_ascii_lowercase();
 
         if lower_name.ends_with("-setup.exe") {
+            let downloaded_path = temp_dir.join(&asset_name);
+            std::fs::write(&downloaded_path, &bytes)
+                .map_err(|e| format!("Failed saving update file: {e}"))?;
             // Launch NSIS installer (handles UAC if installed in Program Files)
             Command::new(&downloaded_path)
                 .spawn()
                 .map_err(|e| format!("Failed to launch installer: {e}"))?;
         } else {
-            // Portable .exe self-swap via transient batch helper with retry loop
+            // Portable .exe atomic self-swap:
+            // Stage the new binary in the same directory as current_exe so `move /Y`
+            // performs an atomic same-volume rename (preventing a 0-byte window that
+            // causes Windows 11 to cache a blank white document icon on pinned shortcuts).
             let current_exe =
                 std::env::current_exe().map_err(|e| format!("Cannot locate current exe: {e}"))?;
+            let staged_path = {
+                let mut p = current_exe.as_os_str().to_os_string();
+                p.push(".new");
+                std::path::PathBuf::from(p)
+            };
+            std::fs::write(&staged_path, &bytes)
+                .map_err(|e| format!("Failed staging update file: {e}"))?;
+
             let script_path = temp_dir.join("apply-update.cmd");
             let script = format!(
                 "@echo off\r\n\
                  setlocal\r\n\
                  for /L %%i in (1,1,15) do (\r\n\
                    ping 127.0.0.1 -n 2 > nul\r\n\
-                   copy /Y \"{src}\" \"{dst}\" > nul 2>&1 && goto :relaunch\r\n\
+                   move /Y \"{src}\" \"{dst}\" > nul 2>&1 && goto :relaunch\r\n\
                  )\r\n\
                  :relaunch\r\n\
-                 ie4uinit.exe -show > nul 2>&1\r\n\
                  start \"\" \"{dst}\"\r\n\
-                 del /F /Q \"{src}\" > nul 2>&1\r\n\
+                 if exist \"{src}\" del /F /Q \"{src}\" > nul 2>&1\r\n\
                  del /F /Q \"%~f0\" > nul 2>&1\r\n",
-                src = downloaded_path.display(),
+                src = staged_path.display(),
                 dst = current_exe.display()
             );
             std::fs::write(&script_path, script)
@@ -298,7 +308,7 @@ async fn install_update(
 
     #[cfg(not(windows))]
     {
-        let _ = downloaded_path;
+        let _ = bytes;
         Err("In-place Windows update installation is only supported on Windows.".to_string())
     }
 }
